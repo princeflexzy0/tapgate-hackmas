@@ -5,6 +5,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let apps=[],active=null,memory=null,pricing=[],query='',editingId=null;
 let user=JSON.parse(localStorage.getItem('genesisUser')||'null');
 const EXAMPLES=[
+ 'An ecommerce website for my fashion store with shop, product pages, pricing, login, privacy, contact and my phone number',
  'A CRM for my freelance clients — remind me every Friday to chase invoices',
  'Bookings for my salon with prices and confirmed stages',
  'Inventory for my shop with reorder levels',
@@ -107,7 +108,7 @@ function renderApp(app){
     if(app.kind==='tracker'&&!values.date) values.date=new Date().toISOString().slice(0,10);
     if(app.kind==='planner'&&!values.when) values.when=new Date().toISOString().slice(0,10);
     act('add',null,values); };
-  renderEditor(app); renderPublish(app); renderLibrary(); renderMemory();
+  renderEditor(app); renderPublish(app); if(typeof renderSiteEditor==='function')renderSiteEditor(app); renderLibrary(); renderMemory();
 }
 function renderEditor(app){
   const colours=['coral','violet','green','blue','pink','amber','teal'];
@@ -409,14 +410,50 @@ $('undoBtn').onclick=async()=>{ if(!active)return;
     renderApp(d.app); $('changeNote').textContent='Undone — back to v'+d.app.version;
   }catch(e){ $('changeNote').textContent=e.message; } };
 $('command').addEventListener('keydown',e=>{if(e.key==='Enter')evolve();});
-$('mic').onclick=()=>{
+let recog=null,recording=false,mediaRec=null,audioChunks=[];
+function showTranscript(label,finalText,interim){
+  $('transcript').hidden=false; $('transcriptLabel').textContent=label;
+  $('transcriptText').innerHTML=esc(finalText||'')+(interim?` <span class="interim">${esc(interim)}</span>`:'');
+}
+$('mic').onclick=async()=>{
+  if(recording){ if(recog)recog.stop(); if(mediaRec&&mediaRec.state!=='inactive')mediaRec.stop(); return; }
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){ $('status').textContent='Voice typing is not available in this browser — type your request instead.'; return; }
-  const rec=new SR(); rec.lang='en-US'; $('mic').classList.add('listening');
-  rec.onend=()=>$('mic').classList.remove('listening'); $('status').textContent='Listening… describe your app';
-  rec.onresult=e=>{ $('prompt').value=e.results[0][0].transcript; create(); };
-  rec.onerror=()=>{$('status').textContent='Could not hear that — try again or type it.';};
-  rec.start();
+  recording=true; $('mic').classList.add('listening'); $('mic').querySelector('span').textContent='Stop';
+  showTranscript('Listening — speak now','','…');
+  // Record audio too, so Deepgram on the server can transcribe if browser speech fails.
+  try{ const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    mediaRec=new MediaRecorder(stream); audioChunks=[];
+    mediaRec.ondataavailable=e=>audioChunks.push(e.data);
+    mediaRec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop());
+      if($('prompt').value.trim()) return; // browser speech already worked
+      showTranscript('Transcribing with Deepgram…','','');
+      try{ const blob=new Blob(audioChunks,{type:mediaRec.mimeType||'audio/webm'});
+        const b64=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.readAsDataURL(blob);});
+        const d=await api('/api/voice/transcribe',{audioBase64:b64,mimeType:blob.type});
+        if(d.transcript){ $('prompt').value=d.transcript; showTranscript('Heard you ('+(d.provider||'voice')+')',d.transcript,''); }
+        else showTranscript('Could not transcribe','Try again closer to the mic, or type it.','');
+      }catch(e){ showTranscript('Transcription failed',e.message,''); }
+    };
+    mediaRec.start();
+  }catch(e){ /* mic permission denied; speech recognition may still prompt */ }
+  if(!SR){ $('status').textContent='Recording… tap Stop and Deepgram will transcribe.'; return; }
+  recog=new SR(); recog.lang='en-US'; recog.interimResults=true; recog.continuous=true;
+  let finalText='';
+  recog.onresult=e=>{ let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      if(e.results[i].isFinal) finalText+=e.results[i][0].transcript+' ';
+      else interim+=e.results[i][0].transcript;
+    }
+    $('prompt').value=(finalText+interim).trim();
+    showTranscript('Listening — live transcript',finalText.trim(),interim);
+  };
+  recog.onerror=e=>{ showTranscript('Voice error',' '+(e.error||'')+' — recording will be sent to Deepgram when you tap Stop.',''); };
+  recog.onend=()=>{ recording=false; $('mic').classList.remove('listening'); $('mic').querySelector('span').textContent='Speak';
+    if(finalText.trim()) showTranscript('Heard you — review, then Create app',finalText.trim(),'');
+    if(mediaRec&&mediaRec.state!=='inactive'&&!finalText.trim()) mediaRec.stop();
+    else if(mediaRec&&mediaRec.state!=='inactive'){ mediaRec.onstop=null; mediaRec.stop(); }
+  };
+  try{ recog.start(); }catch(e){}
 };
 function renderAuth(){
   const html=user
@@ -453,3 +490,101 @@ const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.t
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
 (async()=>{ try{ await loadState(); }catch(e){ $('status').textContent=e.message; } })();
+/* ---------- Visual site editor + payments ---------- */
+let currentPage='home';
+const IMAGE_CHOICES=[
+ 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=1200&q=80',
+ 'https://images.unsplash.com/photo-1461988320302-91bde64fc8e4?w=1200&q=80'];
+async function saveSite(change){
+  try{ const d=await api('/api/genesis/site',{appId:active.id,site:active.site,payments:active.payments,change});
+    apps=d.apps; active=d.app; $('siteNote').textContent='Saved ✓ '+change; renderLibrary();
+  }catch(e){ $('siteNote').textContent=e.message; }
+}
+function renderSiteEditor(app){
+  const panel=$('siteEditor'); if(!panel) return;
+  if(!app.site){ panel.hidden=true; $('paymentsPanel').hidden=true; return; }
+  panel.hidden=false; $('paymentsPanel').hidden=false;
+  const st=app.site; st.theme=st.theme||{}; st.pages=st.pages||[];
+  if(!st.pages.some(p=>(p.slug||p.id)===currentPage)) currentPage=(st.pages[0]&&(st.pages[0].slug||st.pages[0].id))||'home';
+  $('previewSite').href=isPublic(app)?publicUrlFor(app):'#';
+  $('previewSite').textContent=isPublic(app)?'Preview live site':'Publish below to preview live';
+  $('themeRow').innerHTML=`
+    <label>Brand name<br><input id="brandName" value="${esc(st.brand||app.title)}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px"></label>
+    <label>Phone<br><input id="brandPhone" value="${esc(st.phone||'')}" placeholder="+234…" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px"></label>
+    <label>Main colour<br><input type="color" id="themeAccent" value="${esc(st.theme.accent||app.accent||'#5e6ad2')}"></label>
+    <label>Background<br><input type="color" id="themeBg" value="${esc(st.theme.bg||st.theme.background||'#ffffff')}"></label>
+    <label>Text colour<br><input type="color" id="themeInk" value="${esc(st.theme.ink||st.theme.text||'#111827')}"></label>
+    <button class="primary small" id="saveTheme">Save brand & colours</button>
+    <button class="ghost small" id="addPage">+ Add page</button>`;
+  $('saveTheme').onclick=()=>{ st.brand=$('brandName').value; st.phone=$('brandPhone').value;
+    st.theme.accent=$('themeAccent').value; st.theme.bg=$('themeBg').value; st.theme.background=$('themeBg').value;
+    st.theme.ink=$('themeInk').value; st.theme.text=$('themeInk').value; app.accent=st.theme.accent; saveSite('Brand & colours updated'); };
+  $('addPage').onclick=()=>{ const name=prompt('New page name'); if(!name)return;
+    const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+    st.pages.push({id:slug,slug,title:name,nav:name,sections:[{id:'s'+Date.now(),type:'text',heading:name,body:'Write something great here.',image:IMAGE_CHOICES[0]}]});
+    currentPage=slug; saveSite('Added page '+name).then(()=>renderSiteEditor(active)); };
+  $('pageList').innerHTML=st.pages.map(p=>`<button class="${(p.slug||p.id)===currentPage?'on':''}" data-page="${esc(p.slug||p.id)}">${esc(p.nav||p.title||p.slug)}</button>`).join('');
+  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{currentPage=b.dataset.page;renderSiteEditor(active);});
+  const page=st.pages.find(p=>(p.slug||p.id)===currentPage)||st.pages[0];
+  $('sectionList').innerHTML=(page.sections||[]).map((sec,i)=>`
+    <div class="section-card"><b>${esc(sec.type||'section')}</b>
+      ${sec.image?`<img src="${esc(sec.image)}" alt="">`:''}
+      <label>Heading</label><input data-sec="${i}" data-k="heading" value="${esc(sec.heading||sec.title||'')}">
+      <label>Text</label><textarea rows="3" data-sec="${i}" data-k="body">${esc(sec.body||sec.subheading||sec.text||'')}</textarea>
+      <label>Button text</label><input data-sec="${i}" data-k="cta" value="${esc(sec.cta||sec.ctaText||'')}">
+      <label>Image URL (paste your own or pick below)</label><input data-sec="${i}" data-k="image" value="${esc(sec.image||'')}">
+      <div class="image-row">${IMAGE_CHOICES.map(u=>`<button data-img="${i}" data-url="${u}" class="${sec.image===u?'on':''}"><img src="${u}" alt=""></button>`).join('')}</div>
+      <label>Upload image</label><input type="file" accept="image/*" data-upload="${i}">
+      <div class="row" style="margin-top:10px"><button class="primary small" data-savesec="${i}">Save section</button>
+      <button class="ghost small" data-delsec="${i}">Delete</button></div>
+    </div>`).join('')
+    +`<button class="ghost small" id="addSection">+ Add section</button>
+      <button class="ghost small" id="delPage">Delete this page</button>`;
+  document.querySelectorAll('[data-savesec]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.savesec;
+    document.querySelectorAll(`[data-sec="${i}"]`).forEach(inp=>{ page.sections[i][inp.dataset.k]=inp.value; if(inp.dataset.k==='body')page.sections[i].subheading=inp.value; if(inp.dataset.k==='image'&&page.sections[i].type==='hero'&&st.hero)st.hero.image=inp.value; });
+    saveSite('Section updated').then(()=>renderSiteEditor(active)); });
+  document.querySelectorAll('[data-delsec]').forEach(b=>b.onclick=()=>{ page.sections.splice(+b.dataset.delsec,1); saveSite('Section deleted').then(()=>renderSiteEditor(active)); });
+  document.querySelectorAll('[data-img]').forEach(b=>b.onclick=()=>{ page.sections[+b.dataset.img].image=b.dataset.url; saveSite('Image changed').then(()=>renderSiteEditor(active)); });
+  document.querySelectorAll('[data-upload]').forEach(inp=>inp.onchange=()=>{
+    const f=inp.files[0]; if(!f)return; const r=new FileReader();
+    r.onload=()=>{ page.sections[+inp.dataset.upload].image=r.result; saveSite('Image uploaded').then(()=>renderSiteEditor(active)); };
+    r.readAsDataURL(f); });
+  $('addSection').onclick=()=>{ page.sections.push({id:'s'+Date.now(),type:'text',heading:'New section',body:'Tell your story here.',image:IMAGE_CHOICES[1]}); saveSite('Section added').then(()=>renderSiteEditor(active)); };
+  $('delPage').onclick=()=>{ if(st.pages.length<=1)return; st.pages=st.pages.filter(p=>p!==page); currentPage=st.pages[0].slug||st.pages[0].id; saveSite('Page deleted').then(()=>renderSiteEditor(active)); };
+  // Products
+  const prods=st.products||[];
+  $('productEditor').innerHTML=prods.length?`<h3 style="margin:20px 0 10px">Products & prices</h3>`+prods.map((pr,i)=>`
+    <div class="section-card"><label>Product name</label><input data-prod="${i}" data-k="name" value="${esc(pr.name||pr.title||'')}">
+    <label>Price</label><input data-prod="${i}" data-k="price" type="number" step="0.01" value="${esc(pr.price??'')}">
+    <label>Image URL</label><input data-prod="${i}" data-k="image" value="${esc(pr.image||'')}">
+    <div class="row" style="margin-top:10px"><button class="primary small" data-saveprod="${i}">Save product</button></div></div>`).join(''):'';
+  document.querySelectorAll('[data-saveprod]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.saveprod;
+    document.querySelectorAll(`[data-prod="${i}"]`).forEach(inp=>{ prods[i][inp.dataset.k]=inp.dataset.k==='price'?Number(inp.value):inp.value; });
+    saveSite('Product updated'); });
+  renderPayments(app);
+}
+function renderPayments(app){
+  const pay=app.payments||(app.payments={provider:'paystack',currency:'NGN'});
+  $('payGrid').innerHTML=`
+   <div class="pay-card"><h3>Paystack <span class="setup-badge">Nigeria / Africa</span></h3>
+    <p class="hint">Your Paystack subaccount receives the money. GENESIS commission is taken automatically per sale (transaction charge).</p>
+    <label>Subaccount code</label><input id="paySub" placeholder="ACCT_xxxxxxxx" value="${esc(pay.paystackSubaccount||'')}">
+    <label>Currency</label><select id="payCur"><option ${pay.currency==='NGN'?'selected':''}>NGN</option><option ${pay.currency==='USD'?'selected':''}>USD</option><option ${pay.currency==='GHS'?'selected':''}>GHS</option><option ${pay.currency==='KES'?'selected':''}>KES</option></select>
+    <button class="primary small" id="savePaystack" style="margin-top:10px">Use Paystack</button></div>
+   <div class="pay-card"><h3>Stripe Connect <span class="setup-badge">Global</span></h3>
+    <p class="hint">Your connected Stripe account receives the money. GENESIS commission is the application fee on each checkout.</p>
+    <label>Connected account ID</label><input id="payStripe" placeholder="acct_xxxxxxxx" value="${esc(pay.connectedAccountId||'')}">
+    <button class="primary small" id="saveStripe" style="margin-top:10px">Use Stripe</button></div>`;
+  $('savePaystack').onclick=()=>{ pay.provider='paystack'; pay.paystackSubaccount=$('paySub').value.trim(); pay.currency=$('payCur').value;
+    saveSite('Paystack connected').then(()=>$('payNote').textContent='Paystack saved. Checkout on your site now routes money to your subaccount (platform Paystack key must be set by GENESIS admin).'); };
+  $('saveStripe').onclick=()=>{ pay.provider='stripe'; pay.connectedAccountId=$('payStripe').value.trim(); pay.currency='USD';
+    saveSite('Stripe connected').then(()=>$('payNote').textContent='Stripe saved. Checkout routes money to your connected account (platform Stripe key must be set by GENESIS admin).'); };
+}

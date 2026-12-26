@@ -94,3 +94,20 @@ never values.
 `/` landing · `/app` workspace · `/a/<slug>` published app ·
 `/pricing.html` + privacy/terms/security/cookies/refunds/about/contact.
 Hack-mas deadline: 09:00 WAT 2 Jan 2027 (submit by 31 Dec).
+
+## Multi-page sites, visual editor, voice, payments (26 Dec rebuild)
+- Every creation also generates a full multi-page website (home/shop/product/
+  pricing/login/privacy/contact for ecommerce) served at `/a/<slug>/<page>`
+  once published, with connected nav, cart and checkout.
+- No-code visual editor in the workspace: brand/phone, theme colours, pages,
+  sections (heading/text/button/image picker, URL or upload), products/prices.
+- Voice: live interim+final transcript in the composer; audio is recorded and
+  sent to `POST /api/voice/transcribe` (Deepgram when `DEEPGRAM_API_KEY` is
+  set, labelled browser fallback otherwise).
+- Payments: sellers connect Paystack subaccount (NGN/Africa) or Stripe Connect
+  account (global) in the workspace; `POST /api/checkout` creates checkout with
+  GENESIS commission (`GENESIS_COMMISSION_BPS`) taken automatically —
+  Paystack `transaction_charge` / Stripe application fee. Platform keys
+  (`PAYSTACK_SECRET_KEY`, `STRIPE_SECRET_KEY`) are set by the operator in the
+  deployment secret store; until then checkout returns labelled
+  `setup_required`. Customer money goes to the seller, never GENESIS custody.

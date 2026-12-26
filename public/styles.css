@@ -733,3 +733,24 @@ footer{margin-top:56px;padding-top:36px;border-top:1px solid var(--line)}
   html{scroll-behavior:auto}
   .phone,.sheet{animation:none}
 }
+
+/* Voice transcript + visual site editor + payments */
+.transcript{margin-top:12px;border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:12px 14px;background:#fbfbff}
+.transcript[hidden]{display:none}.transcript small{display:block;text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:#6b7280;margin-bottom:5px}
+.transcript p{margin:0;font-size:16px;line-height:1.5;min-height:24px}.transcript .interim{color:#8a90a6}
+.site-editor{margin-top:18px}.site-grid{display:grid;grid-template-columns:220px 1fr;gap:18px}
+.page-list{display:flex;flex-direction:column;gap:6px}.page-list button{text-align:left;padding:10px 12px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;cursor:pointer;font:inherit}
+.page-list button.on{border-color:#5e6ad2;background:#eef0ff;font-weight:650}
+.section-card{border:1px solid #e5e7eb;border-radius:14px;padding:14px;margin-bottom:12px;background:#fff}
+.section-card label{display:block;font-size:12px;font-weight:650;color:#555;margin:10px 0 4px}
+.section-card input,.section-card textarea,.pay-grid input,.pay-grid select{width:100%;padding:10px 12px;border:1px solid #d9dce6;border-radius:10px;font:inherit;font-size:16px;box-sizing:border-box}
+.section-card img{width:100%;height:150px;object-fit:cover;border-radius:10px}
+.image-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.image-row button{padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:none;cursor:pointer}
+.image-row button.on{border-color:#5e6ad2}.image-row img{width:100%;height:64px;object-fit:cover;display:block}
+.theme-row{display:flex;gap:14px;flex-wrap:wrap;align-items:end}.theme-row label{font-size:12px;font-weight:650}
+.theme-row input[type=color]{width:52px;height:42px;border:1px solid #d9dce6;border-radius:10px;padding:3px;background:#fff}
+.pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pay-card{border:1px solid #e5e7eb;border-radius:14px;padding:16px}
+.pay-card h3{margin:0 0 6px}.setup-badge{display:inline-block;padding:3px 9px;border-radius:999px;background:#fff4e5;color:#8a5a00;font-size:12px;font-weight:700}
+.setup-badge.ready{background:#e6f7ee;color:#087443}
+.preview-frame{width:100%;height:520px;border:1px solid #e5e7eb;border-radius:16px;background:#fff}
+@media(max-width:760px){.site-grid,.pay-grid{grid-template-columns:1fr}.page-list{flex-direction:row;overflow-x:auto;padding-bottom:6px}.page-list button{white-space:nowrap}.preview-frame{height:480px}.image-row{grid-template-columns:repeat(2,1fr)}}

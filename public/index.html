@@ -101,6 +101,7 @@
             <button id="create" class="primary" type="button">Create app<svg class="icon sm"><use href="#i-arrow"/></svg></button>
           </div>
         </div>
+        <div class="transcript" id="transcript" hidden><small id="transcriptLabel">Listening</small><p id="transcriptText"></p></div>
         <div class="chips" id="examples"></div>
         <p class="hint" id="status">Private by default · Approval required before sharing or sending</p>
       </section>
@@ -134,6 +135,21 @@
         </div>
       </div>
 
+      <section class="panel site-editor" id="siteEditor" hidden>
+        <div class="panel-head"><div><p class="section-label">Visual editor</p><h2>Edit your site — no code</h2></div>
+        <a class="ghost small" id="previewSite" href="#" target="_blank" rel="noopener">Preview site</a></div>
+        <p class="panel-copy">Change words, colours, images, pages and products. Everything saves to your site instantly.</p>
+        <div class="theme-row" id="themeRow"></div>
+        <div class="site-grid" style="margin-top:16px"><div class="page-list" id="pageList"></div><div id="sectionList"></div></div>
+        <div id="productEditor"></div>
+        <p class="hint" id="siteNote" role="status"></p>
+      </section>
+      <section class="panel" id="paymentsPanel" hidden>
+        <div class="panel-head"><div><p class="section-label">Payments</p><h2>Get paid by your customers</h2></div></div>
+        <p class="panel-copy">Connect Stripe (global) or Paystack (Nigeria/Africa). Customer money goes to <b>your</b> account; GENESIS takes its commission automatically on each sale.</p>
+        <div class="pay-grid" id="payGrid"></div>
+        <p class="hint" id="payNote" role="status"></p>
+      </section>
       <section class="panel publish-panel" id="publishPanel" aria-labelledby="publishTitle">
         <div class="panel-head">
           <div><p class="section-label">Publish</p><h2 id="publishTitle">Share it when you&rsquo;re ready</h2></div>

@@ -16,6 +16,9 @@ const { generateApp, evolveApp, undoApp, actOnApp, extractMemory, searchRecords,
 const providers = require('./src/providers');
 const { configStatus } = require('./src/config');
 const publish = require('./src/publish');
+const site = require('./src/site');
+const payments = require('./src/payments');
+const voice = require('./src/voice');
 const { createMemory } = require('./src/memory');
 const memory = createMemory(process.env.STATE_FILE || undefined);
 const PUBLIC = path.join(__dirname, 'public');
@@ -90,12 +93,12 @@ const server = http.createServer(async (req,res)=>{
     const host=String(req.headers.host||'').split(':')[0].toLowerCase();
     if(host && !url.pathname.startsWith('/api/')){
       const hit=allApps(s0).find(({app})=>app.shared && app.customDomain?.domain===host && app.customDomain?.status==='verified');
-      if(hit && (url.pathname==='/'||url.pathname==='/index.html'))
-        return html(res,200,publish.renderPublicHtml(hit.app, baseUrl(req)));
+      if(hit && /^\/(?:[a-z0-9-]+)?\/?$/i.test(url.pathname))
+        return html(res,200,hit.app.site?site.renderSiteHtml(hit.app,url.pathname.replace(/\//g,'')||'home',baseUrl(req)):publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
     if(url.pathname==='/api/health') return json(res,200,{ok:true,service:'genesis',mode:'live',
       providers:configStatus(),publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-      hackmasDeadline:'2027-01-02T09:00:00+01:00'});
+      hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:payments.paymentStatus()});
     if(url.pathname==='/api/config/status'&&req.method==='GET')
       return json(res,200,{providers:configStatus(),publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
         envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET']});
@@ -133,7 +136,10 @@ const server = http.createServer(async (req,res)=>{
       if(/^#[0-9a-f]{6}$/i.test(specData.accent||'')) app.accent=specData.accent;
       if(specData.summary) app.description=String(specData.summary).slice(0,280);
       app.metrics=metrics(app);
-      publish.ensureSlug(app, allApps(prior).map(x=>x.app));
+      app.site=site.generateSite(prompt,{accent:app.accent});
+      if(app.site.brand && !/^(an?|the)\s/i.test(app.site.brand)) app.title=app.site.brand;
+      app.slug=''; publish.ensureSlug(app, allApps(prior).map(x=>x.app));
+      app.payments={provider:'paystack',connectedAccountId:'',paystackSubaccount:'',currency:'NGN'};
       const [saved,indexed]=await Promise.all([
         providers.boxSave({name:`${app.id}.json`,app:publish.publicApp(app)}).catch(()=>null),
         providers.pineconeUpsert({id:app.id,text:`${app.title} ${app.kindLabel} ${prompt}`,metadata:{kind:app.kind,slug:app.slug}}).catch(()=>null)]);
@@ -163,6 +169,38 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req); const key=userKey(req,body);
       const lib=library(s0,key); const app=lib.apps[findOwned(lib,body.appId)];
       return json(res,200,{records:searchRecords(app,body.query),query:body.query||''});
+    }
+    if(url.pathname==='/api/voice/transcribe'&&req.method==='POST'){
+      const body=await readBody(req);
+      const out=await voice.transcribeAudio({audioBase64:body.audioBase64,mimeType:body.mimeType,transcript:body.transcript});
+      return json(res,200,out);
+    }
+    if(url.pathname==='/api/genesis/site'&&req.method==='POST'){
+      const body=await readBody(req); const key=userKey(req,body); let app;
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId); app=lib.apps[i];
+        if(body.site&&typeof body.site==='object') app.site=body.site;
+        if(body.payments&&typeof body.payments==='object') app.payments={...(app.payments||{}),...body.payments};
+        if(body.title) app.title=String(body.title).slice(0,80);
+        app.version=(app.version||1)+1;
+        app.history=[...(app.history||[]),{v:app.version,change:body.change||'Edited site visually',at:new Date().toISOString()}];
+        lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app));
+    }
+    if(url.pathname==='/api/checkout'&&req.method==='POST'){
+      const body=await readBody(req);
+      const hit=allApps(s0).find(({app})=>app.slug===String(body.slug||'').toLowerCase());
+      const pay=(hit&&hit.app.payments)||{};
+      const out=await payments.createCheckout({
+        provider:body.provider||pay.provider||'paystack',
+        amountMinor:Math.round(Number(body.amountMinor||0)),
+        currency:body.currency||pay.currency||'NGN',
+        email:body.email||'customer@example.com',
+        productName:body.productName||'Order',
+        connectedAccountId:pay.connectedAccountId||body.connectedAccountId,
+        paystackSubaccount:pay.paystackSubaccount||body.paystackSubaccount,
+        successUrl:`${baseUrl(req)}/a/${body.slug||''}?paid=1`,
+        cancelUrl:`${baseUrl(req)}/a/${body.slug||''}?cancelled=1`});
+      return json(res,200,out);
     }
     if(url.pathname==='/api/genesis/publish'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body); let app;
@@ -236,12 +274,12 @@ const server = http.createServer(async (req,res)=>{
       const state=memory.update(s=>{ const lib=library(s,key); findOwned(lib,body.appId); lib.activeId=body.appId; });
       return json(res,200,publicState(req,state,key));
     }
-    const pubMatch=url.pathname.match(/^\/a\/([a-z0-9-]+)\/?$/i);
+    const pubMatch=url.pathname.match(/^\/a\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/i);
     if(pubMatch&&req.method==='GET'){
       const hit=allApps(s0).find(({app})=>app.slug===pubMatch[1].toLowerCase());
       if(!hit||!hit.app.shared)
         return html(res,404,`<!doctype html><title>Not published — GENESIS</title><body style="font-family:system-ui;padding:48px;text-align:center"><h1>This app is private</h1><p>The owner has not published <b>/a/${pubMatch[1]}</b>, or it does not exist.</p><p><a href="/">GENESIS</a></p></body>`);
-      return html(res,200,publish.renderPublicHtml(hit.app, baseUrl(req)));
+      return html(res,200,hit.app.site?site.renderSiteHtml(hit.app,pubMatch[2]||'home',baseUrl(req)):publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
     if(url.pathname==='/'||url.pathname==='/landing.html')
       return html(res,200,fs.readFileSync(path.join(PUBLIC,'landing.html'),'utf8'));
