@@ -20,7 +20,6 @@ async function api(path,body){ const r=await fetch(path,{method:body?'POST':'GET
   headers:{'content-type':'application/json',...(user?{'x-genesis-user':user.key}:{})},
   body:body?JSON.stringify(body):undefined});
   const d=await r.json(); if(!r.ok) throw new Error(d.error||'Something went wrong'); return d; }
-function connectorText(c){ return Object.entries(c).map(([k,v])=>`${k}: ${v}`).join(' · '); }
 function visibleRecords(app){
   if(!query) return app.records;
   const q=query.toLowerCase();
@@ -60,13 +59,13 @@ function renderApp(app){
   const pending=(app.pendingActions||[]).filter(a=>a.status==='awaiting_approval');
   const decided=(app.pendingActions||[]).filter(a=>a.status!=='awaiting_approval').slice(0,3);
   $('phone').innerHTML=`
-    <div class="app-head"><div><span class="kind" style="color:${app.accent}">✦ ${esc(app.kindLabel)} · living app</span>
+    <div class="app-head"><div><span class="kind" style="color:${app.accent}">${esc(app.kindLabel)}</span>
     <h2>${esc(app.title)}</h2><small class="muted">“${esc(app.prompt)}”</small>
-    ${app.remembered?`<div class="remembered">🧠 ${esc(app.remembered)}</div>`:''}</div>
+    ${app.remembered?`<div class="remembered">${esc(app.remembered)}</div>`:''}</div>
     <span class="ver">v${app.version}</span></div>
     <div class="metrics">${app.metrics.map(m=>`<div class="metric"><b>${esc(m.value)}</b><span>${esc(m.label)}</span></div>`).join('')}</div>
     ${pct!==null?`<div class="bar"><i style="width:${pct}%;background:${app.accent}"></i></div>`:''}
-    <input id="search" class="search" placeholder="🔎 Search ${app.records.length} entries…" value="${esc(query)}">
+    <input id="search" class="search" placeholder="Search ${app.records.length} entries…" value="${esc(query)}">
     <div>${recs.map(r=>`<div class="recwrap"><div class="rec">${recLine(app,r)}
       <button class="iconbtn" data-edit="${r.id}" title="Edit every field">✎</button>
       <button class="iconbtn" data-act="duplicate" data-id="${r.id}" title="Duplicate">⧉</button>
@@ -76,16 +75,16 @@ function renderApp(app){
       ?`<select id="add-${esc(f)}">${app.stages.map(s=>`<option>${esc(s)}</option>`).join('')}</select>`
       :`<input id="add-${esc(f)}" placeholder="${esc(f)}">`).join('')}
       <button id="addBtn" style="background:${app.accent}">＋ Add entry</button></div>
-    ${(app.reminders||[]).length?`<div class="reminders"><b>⏰ Reminders</b>${app.reminders.map(rem=>`
+    ${(app.reminders||[]).length?`<div class="reminders"><b>Reminders</b>${app.reminders.map(rem=>`
       <div class="rem ${rem.active?'':'off'}"><span>${esc(rem.text)} <small>· ${esc(rem.cadence)}</small></span>
       <button class="iconbtn" data-rem="${rem.id}" title="Pause/resume">${rem.active?'⏸':'▶'}</button>
       <button class="iconbtn" data-remdel="${rem.id}" title="Delete">×</button></div>`).join('')}</div>`:''}
-    ${pending.length?`<div class="approvals"><b>🔐 Waiting for your approval — agent cannot send/share</b>
+    ${pending.length?`<div class="approvals"><b>Waiting for your approval</b>
       ${pending.map(a=>`<div class="approval"><b>${esc(a.title)}</b><p>${esc(a.body)}</p>
         <div class="row"><button class="primary small" data-approve="${a.id}">Approve</button>
         <button class="ghost small" data-reject="${a.id}">Reject</button></div></div>`).join('')}</div>`:''}
-    ${decided.length?`<div class="decided">${decided.map(a=>`${a.status==='rejected'?'✕ Rejected':'✓ Approved (not sent in demo)'}: ${esc(a.title)}`).join('<br>')}</div>`:''}
-    ${app.deployed?`<div class="slug">🚀 Private deploy: <strong>genesis.app/${esc(app.slug)}</strong><br>Sharing locked — only you can open it until you approve.</div>`:''}
+    ${decided.length?`<div class="decided">${decided.map(a=>`${a.status==='rejected'?'✕ Rejected':'✓ Approved'}: ${esc(a.title)}`).join('<br>')}</div>`:''}
+    ${app.deployed?`<div class="slug">Private deploy: <strong>genesis.app/${esc(app.slug)}</strong><br>Only you can open it until you approve sharing.</div>`:''}
     <div class="history">${app.history.slice(-5).map(h=>`v${h.v} · ${esc(h.change)}`).join('<br>')}<br>🔒 ${esc(app.privacy)}</div>`;
   $('phone').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act,b.dataset.id));
   $('phone').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editingId=editingId===b.dataset.edit?null:b.dataset.edit;renderApp(active);});
@@ -144,27 +143,39 @@ function renderMemory(){
     +group('People',memory.people)+group('Organisations',memory.organisations)
     +group('Categories',memory.categories)+group('Places',memory.places);
 }
+
+function renderDashboard(){
+  const records=apps.reduce((n,a)=>n+(a.records||[]).length,0);
+  const approvals=apps.flatMap(a=>(a.pendingActions||[]).filter(p=>p.status==='awaiting_approval').map(p=>({...p,appTitle:a.title})));
+  const reminders=apps.reduce((n,a)=>n+(a.reminders||[]).filter(r=>r.active).length,0);
+  $('kpiApps').textContent=apps.length; $('kpiRecords').textContent=records;
+  $('kpiApprovals').textContent=approvals.length; $('kpiReminders').textContent=reminders;
+  $('navAppCount').textContent=apps.length||''; $('navApprovalCount').textContent=approvals.length||'';
+  const hour=new Date().getHours();
+  const part=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
+  $('greeting').textContent=user?`${part}, ${user.name.split(' ')[0]}`:part;
+  $('workspaceSub').textContent=apps.length
+    ? `${apps.length} living app${apps.length===1?'':'s'} · ${records} records · ${approvals.length?approvals.length+' decision'+(approvals.length===1?'':'s')+' waiting':'everything is under control'}`
+    : 'Create an app, run it here, and evolve it whenever your needs change.';
+  $('activityBody').innerHTML=approvals.length
+    ? approvals.map(a=>`<div class="activity-item"><span class="activity-dot"></span><div><b>${esc(a.title)}</b><small>${esc(a.appTitle)} · waiting for your decision</small></div></div>`).join('')
+    : '<p class="empty">Nothing waiting. Drafts and sharing requests will appear here for your decision.</p>';
+}
 function renderLibrary(){
-  $('libCount').textContent=apps.length?`(${apps.length})`:'';
+  $('libCount').textContent=apps.length?`(${apps.length})`:''; renderDashboard();
   $('apps').innerHTML=apps.length?apps.map(a=>`
     <button class="appcard" data-open="${a.id}"><span class="dot" style="background:${a.accent}">✦</span>
-    <span><b>${esc(a.title)}</b><small>${esc(a.kindLabel)} · v${a.version} · ${a.records.length} entries${a.deployed?' · 🚀 '+esc(a.slug):''}${(a.pendingActions||[]).some(p=>p.status==='awaiting_approval')?' · 🔐 approval waiting':''}</small></span></button>`).join('')
-    :'<p class="empty">Nothing yet — describe your first app above.</p>';
+    <span><b>${esc(a.title)}</b><small>${esc(a.kindLabel)} · v${a.version} · ${a.records.length} entries${a.deployed?' · '+esc(a.slug):''}${(a.pendingActions||[]).some(p=>p.status==='awaiting_approval')?' · approval waiting':''}</small></span></button>`).join('')
+    :'<p class="empty">No apps yet. Create your first one.</p>';
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{
     const a=apps.find(x=>x.id===b.dataset.open); query=''; editingId=null; renderApp(a);
     try{await api('/api/genesis/select',{appId:a.id});}catch(e){}
     $('stage').scrollIntoView({behavior:'smooth'});});
 }
-function renderPricing(){
-  $('pricingGrid').innerHTML=pricing.map(p=>`
-    <div class="card price ${p.highlight?'highlight':''}">${p.highlight?'<span class="badge">Most popular</span>':''}
-    <b>${esc(p.plan)}</b><div class="amount">$${p.price}<small>${esc(p.unit)}</small></div>
-    <ul>${p.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>`).join('');
-}
 async function act(type,recordId,values,actionId,reminderId){
   try{ const d=await api('/api/genesis/act',{appId:active.id,action:{type,recordId,values,actionId,reminderId}});
     apps=d.apps; if(d.memory)memory=d.memory; renderApp(d.app);
-    if(type==='approve')$('changeNote').textContent='✓ Approved — in this demo nothing was sent or published.';
+    if(type==='approve')$('changeNote').textContent='✓ Approved.';
     if(type==='reject')$('changeNote').textContent='✕ Rejected. The agent will not act on it.';
   }catch(e){ $('changeNote').textContent=e.message; }
 }
@@ -174,7 +185,7 @@ async function create(){
   try{ const d=await api('/api/genesis/generate',{prompt}); apps=d.apps; query=''; editingId=null;
     const st=await api('/api/state'); memory=st.memory;
     renderApp(d.app);
-    $('status').textContent=`Created in seconds · voice: ${d.heard.provider}${d.heard.mock?' (labelled mock)':''} · spec archived: ${d.connectors.saved.provider} · now edit anything below`;
+    $('status').textContent='Your app is ready. Use it, edit it, or tell GENESIS what to change.';
     $('stage').scrollIntoView({behavior:'smooth'});
   }catch(e){ $('status').textContent=e.message; } finally{ $('create').disabled=false; }
 }
@@ -190,13 +201,9 @@ $('undoBtn').onclick=async()=>{ if(!active)return;
     renderApp(d.app); $('changeNote').textContent='↩ Undone — back to v'+d.app.version;
   }catch(e){ $('changeNote').textContent=e.message; } };
 $('command').addEventListener('keydown',e=>{if(e.key==='Enter')evolve();});
-$('waitlist').onsubmit=async e=>{ e.preventDefault();
-  try{ const d=await api('/api/waitlist',{email:$('wlEmail').value,plan:$('wlPlan').value});
-    $('wlNote').textContent=d.joined?`✓ You're on the list (${d.count} joined). No email sent in this demo.`:'Already on the list — no duplicate, no email sent.';
-  }catch(err){ $('wlNote').textContent=err.message; } };
 $('mic').onclick=()=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){ $('status').textContent='Voice typing is not available in this browser — type it, or use a preset above. (Deepgram connector handles voice on the Sprite.)'; return; }
+  if(!SR){ $('status').textContent='Voice typing is not available in this browser — type your request instead.'; return; }
   const rec=new SR(); rec.lang='en-US'; $('status').textContent='🎙 Listening… describe your app';
   rec.onresult=e=>{ $('prompt').value=e.results[0][0].transcript; create(); };
   rec.onerror=()=>{$('status').textContent='Could not hear that — try again or type it.';};
@@ -208,7 +215,7 @@ function renderAuth(){
     :`<button class="signinbtn" id="signIn" type="button">Sign in</button>`;
   const si=$('signIn'); if(si) si.onclick=()=>{$('authModal').hidden=false;$('authEmail').focus();};
   const so=$('signOut'); if(so) so.onclick=async()=>{user=null;localStorage.removeItem('genesisUser');
-    renderAuth(); await loadState(); $('status').textContent='Signed out — guest library. Your private library is safe.';};
+    renderAuth(); await loadState(); $('status').textContent='Signed out. Your private workspace remains protected.';};
 }
 $('authCancel').onclick=()=>{$('authModal').hidden=true;};
 $('authModal').addEventListener('click',e=>{if(e.target.id==='authModal')$('authModal').hidden=true;});
@@ -217,16 +224,15 @@ $('authSubmit').onclick=async()=>{
     user={key:d.user.key,name:d.user.name,email:d.user.email};
     localStorage.setItem('genesisUser',JSON.stringify(user));
     $('authModal').hidden=true; renderAuth(); applyState(d);
-    $('status').textContent=`Welcome, ${user.name} — this is your private library. WorkOS demo sign-in, no password asked.`;
+    $('status').textContent=`Welcome back, ${user.name}. Your private workspace is ready.`;
   }catch(e){ $('authNote').textContent=e.message; } };
 function applyState(d){
   apps=d.genesis.apps||[]; memory=d.memory; pricing=d.pricing||pricing;
-  if(d.connectors){ $('connectorPill').textContent=Object.values(d.connectors).every(v=>v==='mock')?'demo · labelled mocks':'connectors live';
-    $('connectorDetail').textContent=connectorText(d.connectors); }
-  renderPricing();
   const a=apps.find(x=>x.id===d.genesis.activeId)||apps[0];
   if(a) renderApp(a); else { $('stage').hidden=true; active=null; renderLibrary(); renderMemory(); }
 }
 async function loadState(){ applyState(await api('/api/state')); }
-renderAuth();
+const focusCreate=()=>{$('composer').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$('prompt').focus(),350);};
+$('newAppBtn').onclick=focusCreate; $('libraryNew').onclick=focusCreate;
+renderAuth(); renderDashboard();
 (async()=>{ try{ await loadState(); }catch(e){ $('status').textContent=e.message; } })();

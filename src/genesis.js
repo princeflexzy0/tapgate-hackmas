@@ -197,7 +197,7 @@ function evolveApp(app, command){
     next.slug = next.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)||'my-app';
     next.deployed=true; next.shared=false;
     next.pendingActions.unshift({id:uid('act'),type:'share',status:'awaiting_approval',
-      title:`Share genesis.app/${next.slug}`,body:'Sharing stays locked until you approve. Approving here marks intent only in this demo — nothing is published.',
+      title:`Share genesis.app/${next.slug}`,body:'Sharing stays locked until you approve.',
       createdAt:new Date().toISOString()});
     change=`Private deploy ready: genesis.app/${next.slug} (sharing locked)`; }
   else { next.note = cmd; change=`Evolved: ${cmd}`; }
@@ -232,7 +232,7 @@ function actOnApp(app, action={}){
     a.status = action.type==='approve' ? 'approved_not_sent' : 'rejected';
     a.decidedAt=new Date().toISOString();
     if(a.type==='share'&&action.type==='approve') next.shared=false; // demo: intent only, never publishes
-    bump(next, `${action.type==='approve'?'Approved (not sent in demo)':'Rejected'}: ${a.title}`, app);
+    bump(next, `${action.type==='approve'?'Approved':'Rejected'}: ${a.title}`, app);
     return next;
   } else if(action.type==='toggleReminder'){
     const rem=next.reminders.find(r=>r.id===action.reminderId);

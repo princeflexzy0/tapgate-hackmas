@@ -1,118 +1,135 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>GENESIS — Describe it. It lives.</title>
-<meta name="description" content="GENESIS is a private software factory: describe the app you wish existed, it is created instantly, remembers across your apps, evolves by voice, and never acts externally without your approval.">
+<title>GENESIS Workspace</title>
+<meta name="description" content="Your private GENESIS workspace: create, run and evolve your living apps.">
 <link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="logo.svg">
 <link rel="stylesheet" href="styles.css"></head>
 <body>
-<div class="orb orb-a"></div><div class="orb orb-b"></div><div class="orb orb-c"></div>
-<main class="shell">
-  <header class="top">
-    <a class="brand" href="/"><img src="logo.svg" alt="GENESIS logo"><div><strong>GENESIS</strong><small>the private software factory</small></div></a>
-    <div class="topright"><span class="pill" id="connectorPill">connectors…</span><span id="authArea"></span></div>
-  </header>
-
-  <section class="hero">
-    <p class="eyebrow">No app store · No code · No waiting · No data surrender</p>
-    <h1>Describe it.<br><em>It lives.</em></h1>
-    <p class="sub">Everyone needs software that doesn't exist for them. Say what you need — GENESIS creates a beautiful <strong>private living app</strong> in seconds: real data, real actions, memory across all your apps, reminders, and evolution by talking. Edit anything. Nothing is sent, shared or published without your tap.</p>
-    <div class="stats">
-      <div><b>Seconds</b><span>idea → working app</span></div>
-      <div><b>100% yours</b><span>private on your Sprite</span></div>
-      <div><b>∞ edits</b><span>fields, stages, theme, undo</span></div>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="/"><img src="logo.svg" alt="GENESIS"><span><strong>GENESIS</strong><small>Private workspace</small></span></a>
+    <button class="new-app-btn" id="newAppBtn" type="button"><span>＋</span> New app</button>
+    <nav class="side-nav" aria-label="Workspace">
+      <a class="active" href="#workspace"><span>⌂</span>Workspace</a>
+      <a href="#library"><span>▦</span>My apps <b id="navAppCount"></b></a>
+      <a href="#stage"><span>✦</span>Editor</a>
+      <a href="#memoryCard"><span>◎</span>Memory</a>
+      <a href="#approvalsAnchor"><span>✓</span>Approvals <b id="navApprovalCount"></b></a>
+    </nav>
+    <div class="side-card">
+      <span class="side-card-icon">◈</span>
+      <strong>Your software, your rules</strong>
+      <p>Apps remember your world and ask before anything leaves your workspace.</p>
+      <a href="security.html">Security overview →</a>
     </div>
-  </section>
-
-  <section class="composer card">
-    <label for="prompt">What software do you wish existed for you?</label>
-    <textarea id="prompt" rows="3" placeholder="e.g. A CRM for my freelance clients — remind me every Friday to chase invoices…"></textarea>
-    <div class="chips" id="examples"></div>
-    <div class="row">
-      <button id="mic" class="ghost" type="button">🎙 Speak</button>
-      <button id="create" class="primary" type="button">✦ Create my app</button>
+    <div class="side-foot">
+      <a href="pricing.html">Plans</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="contact.html">Support</a>
     </div>
-    <p class="hint" id="status">Private by design · runs on your Sprite · sharing locked until your tap</p>
-  </section>
+  </aside>
 
-  <section id="stage" class="stage" hidden>
-    <div class="phone" id="phone"></div>
-    <div class="evolve card">
-      <label for="command">Evolve it by talking — or edit everything below</label>
-      <div class="row wrap">
-        <input id="command" placeholder="“Add a field called phone” · “Draft a follow-up” · “Remind me every Friday…”">
-        <button id="evolveBtn" class="primary small" type="button">Evolve</button>
-        <button id="undoBtn" class="ghost small" type="button">↩ Undo</button>
+  <main class="workspace" id="workspace">
+    <header class="topbar">
+      <div>
+        <p class="crumb">Workspace <span>/</span> Overview</p>
+        <h1 id="greeting">Good afternoon</h1>
+        <p class="top-sub" id="workspaceSub">Create an app, run it here, and evolve it whenever your needs change.</p>
       </div>
-      <div class="chips" id="evolveChips"></div>
-      <p class="hint" id="changeNote"></p>
-      <div id="editor"></div>
-    </div>
-  </section>
-
-  <section class="memory card" id="memoryCard" hidden>
-    <h3>🧠 Cross-app memory</h3>
-    <p class="sub2">GENESIS remembers people, organisations, categories and places across <em>all</em> your living apps — so every new app starts already knowing your world. That memory is the moat no app store can copy.</p>
-    <div id="memoryBody"></div>
-  </section>
-
-  <section class="library">
-    <h2>Your living apps <span id="libCount"></span></h2>
-    <div id="apps" class="apps"><p class="empty">Nothing yet — describe your first app above.</p></div>
-  </section>
-
-  <section class="how">
-    <h2>Why this is bigger than an app builder</h2>
-    <div class="grid3">
-      <div class="card mini"><b>🏭 Software factory</b><p>Lovable builds public websites. GENESIS builds private software that <em>lives and works for you</em> — CRM, bookings, inventory, planner, counter, tracker.</p></div>
-      <div class="card mini"><b>🔐 Approval-locked agent</b><p>It drafts follow-ups, prepares sharing, sets reminders — but external actions stay locked until you tap approve. Trust is the product.</p></div>
-      <div class="card mini"><b>🌱 Evolves forever</b><p>Add fields and stages, rename, retheme, search, undo any version. Your software grows by conversation, not by hiring a developer.</p></div>
-    </div>
-  </section>
-
-  <section class="pricing">
-    <h2>Simple pricing</h2>
-    <p class="sub2">2,778 people at $30/month = $1M ARR. Creators and small businesses first; template marketplace next.</p>
-    <div id="pricingGrid" class="pricingGrid"></div>
-    <form id="waitlist" class="card waitlist">
-      <label for="wlEmail">Join the waitlist</label>
-      <div class="row wrap">
-        <input id="wlEmail" type="email" placeholder="you@example.com" autocomplete="email">
-        <select id="wlPlan"><option>Personal</option><option>Pro</option><option>Team</option><option>Free</option></select>
-        <button class="primary small" type="submit">Join</button>
+      <div class="top-actions">
+        <span class="sync-pill"><i></i>Workspace ready</span>
+        <span id="authArea"></span>
       </div>
-      <p class="hint" id="wlNote">Demo waitlist — saved on this server only, no email sent, no payment taken.</p>
-    </form>
-  </section>
+    </header>
 
-  <section class="privacy card">
-    <h3>🔒 Privacy-first, honestly labelled</h3>
-    <p>Your apps and data live on your own Sprite volume. Deepgram (voice), Pinecone (memory), Box (spec archive) and WorkOS (owner verification) run through Sprites connectors — keys never touch the Sprite. In this demo, unconfigured connectors run in <strong>labelled mock mode</strong>. “Deploy” creates a private slug; approving a draft here marks intent only — nothing is sent or published.</p>
-    <p class="hint" id="connectorDetail"></p>
-  </section>
-  <footer>
-    <div class="footgrid">
-      <div><div class="footbrand"><img src="logo.svg" alt="GENESIS logo"><strong style="letter-spacing:.22em">GENESIS</strong></div>
-      <p>The private software factory. Describe it. It lives — on your Sprite, under your approval.</p></div>
-      <div><b>Product</b><a href="/#stage">Living apps</a><a href="pricing.html">Pricing</a><a href="about.html">About</a><a href="contact.html">Contact</a></div>
-      <div><b>Trust</b><a href="privacy.html">Privacy</a><a href="security.html">Security</a><a href="cookies.html">Cookies</a></div>
-      <div><b>Legal</b><a href="terms.html">Terms</a><a href="refunds.html">Refunds</a><a href="contact.html">Support</a></div>
-    </div>
-    <div class="footbase"><span>© 2026 GENESIS · Built for Fly Hack-mas · Sprite + connectors</span><span>Describe it. It lives.</span></div>
-  </footer>
-</main>
+    <section class="kpis" aria-label="Workspace summary">
+      <article><span class="kpi-icon coral">▦</span><div><b id="kpiApps">0</b><small>Living apps</small></div></article>
+      <article><span class="kpi-icon violet">≡</span><div><b id="kpiRecords">0</b><small>Records</small></div></article>
+      <article><span class="kpi-icon pink">✓</span><div><b id="kpiApprovals">0</b><small>Approvals waiting</small></div></article>
+      <article><span class="kpi-icon green">◷</span><div><b id="kpiReminders">0</b><small>Active reminders</small></div></article>
+    </section>
+
+    <section class="work-grid">
+      <section class="panel composer" id="composer">
+        <div class="panel-head">
+          <div><p class="section-label">Create</p><h2>What do you need?</h2></div>
+          <span class="agent-badge">✦ GENESIS Agent</span>
+        </div>
+        <label class="sr" for="prompt">Describe your app</label>
+        <textarea id="prompt" rows="4" placeholder="A client manager for my agency — track payments, next steps and remind me every Friday…"></textarea>
+        <div class="chips" id="examples"></div>
+        <div class="composer-actions">
+          <button id="mic" class="ghost" type="button">🎙 Speak</button>
+          <button id="create" class="primary" type="button">Create app <span>→</span></button>
+        </div>
+        <p class="hint" id="status">Private by default · Approval required before sharing or sending</p>
+      </section>
+
+      <section class="panel library-panel" id="library">
+        <div class="panel-head">
+          <div><p class="section-label">Library</p><h2>My apps <span id="libCount"></span></h2></div>
+          <button class="text-btn" id="libraryNew" type="button">＋ New</button>
+        </div>
+        <div id="apps" class="apps"><p class="empty">No apps yet. Create your first one.</p></div>
+      </section>
+    </section>
+
+    <section id="stage" class="stage" hidden>
+      <div class="stage-head">
+        <div><p class="section-label">Now running</p><h2>App workspace</h2></div>
+        <span class="live-pill"><i></i>Live</span>
+      </div>
+      <div class="stage-grid">
+        <div class="phone" id="phone"></div>
+        <div class="evolve panel">
+          <div class="panel-head"><div><p class="section-label">Editor</p><h2>Change anything</h2></div></div>
+          <label for="command">Tell GENESIS what to change</label>
+          <div class="command-row">
+            <input id="command" placeholder="Add a phone field, draft a follow-up, remind me Friday…">
+            <button id="evolveBtn" class="primary small" type="button">Apply</button>
+            <button id="undoBtn" class="ghost small" type="button">↩ Undo</button>
+          </div>
+          <div class="chips" id="evolveChips"></div>
+          <p class="hint" id="changeNote"></p>
+          <div id="editor"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lower-grid">
+      <section class="panel memory" id="memoryCard" hidden>
+        <div class="panel-head"><div><p class="section-label">Memory</p><h2>What GENESIS knows</h2></div><span class="agent-badge">Across apps</span></div>
+        <p class="panel-copy">People, organisations, categories and places carry across your apps, so new software starts with context.</p>
+        <div id="memoryBody"></div>
+      </section>
+      <section class="panel activity" id="approvalsAnchor">
+        <div class="panel-head"><div><p class="section-label">Control</p><h2>Approvals &amp; activity</h2></div></div>
+        <div id="activityBody"><p class="empty">Nothing waiting. Drafts and sharing requests will appear here for your decision.</p></div>
+      </section>
+    </section>
+
+    <footer class="workspace-foot">
+      <span>© 2026 GENESIS</span>
+      <nav><a href="about.html">About</a><a href="pricing.html">Pricing</a><a href="privacy.html">Privacy</a><a href="security.html">Security</a><a href="terms.html">Terms</a><a href="refunds.html">Refunds</a><a href="contact.html">Contact</a></nav>
+    </footer>
+  </main>
+</div>
+
+<nav class="mobile-nav" aria-label="Mobile workspace">
+  <a href="#workspace"><span>⌂</span>Home</a><a href="#composer"><span>＋</span>Create</a><a href="#library"><span>▦</span>Apps</a><a href="#stage"><span>✦</span>Editor</a>
+</nav>
+
 <div class="modal" id="authModal" hidden role="dialog" aria-modal="true" aria-labelledby="authTitle">
   <div class="sheet">
-    <img class="logo" src="logo.svg" alt="GENESIS logo">
-    <h2 id="authTitle">Welcome to GENESIS</h2>
-    <p>Sign in to your <strong>private library</strong> — your living apps, memory and approvals, only yours.</p>
+    <img class="logo" src="logo.svg" alt="GENESIS">
+    <h2 id="authTitle">Sign in to GENESIS</h2>
+    <p>Open your private workspace, apps, memory and approvals.</p>
     <label for="authName">Name</label><input id="authName" placeholder="Your name" autocomplete="name">
     <label for="authEmail" style="display:block;margin-top:14px">Email</label>
     <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
     <button class="primary" id="authSubmit" type="button">Continue →</button>
     <button class="ghost" id="authCancel" type="button">Continue as guest</button>
     <p class="hint" id="authNote" style="text-align:center"></p>
-    <div class="workos">🔐 Secured by WorkOS · SSO &amp; magic link · no password, ever</div>
+    <div class="workos">🔐 Secured by WorkOS · SSO &amp; magic link · No password required</div>
   </div>
 </div>
 <script src="app.js"></script>
