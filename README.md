@@ -20,6 +20,12 @@ connector so the API key never lives on the Sprite.
   (`DEEPGRAM_CONNECTOR_URL`) — no key in code, env, or on the Sprite.
 - Demo data is fixture jobs and the send is simulated. Nothing real is sent.
 
+## Live demo
+Railway deploy config is in `railway.json` (Nixpacks, `npm start`,
+healthcheck `/api/health`). Live URL will be added here once the Railway
+service is created from this repo and verified — the Hack-mas submission
+itself (Sprite + Deepgram connector + demo post) is separate and later.
+
 ## Run locally
 ```bash
 npm test     # 8 tests
