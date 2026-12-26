@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GENESIS — Describe it. It lives.</title>
+<meta name="description" content="GENESIS turns one sentence into private, living software: created by describing it, evolved by talking to it, published when you are ready, and exportable at any time.">
+<link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="logo.svg">
+<link rel="stylesheet" href="styles.css"></head>
+<body class="landing">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9z"/></symbol>
+<symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5V11c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V5.5z"/><path d="m9 11.5 2.2 2.2L15.5 9.5"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M4 19h16"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+<symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+</defs></svg>
+
+<header class="lp-header">
+  <div class="lp-wrap lp-header-in">
+    <a class="brand" href="landing.html"><img src="logo.svg" alt=""><span><strong>GENESIS</strong><small>Private software factory</small></span></a>
+    <nav class="lp-nav" aria-label="Main">
+      <a href="#product">Product</a>
+      <a href="#how">How it works</a>
+      <a href="#publish">Publish</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="lp-header-cta">
+      <a class="lp-signin" href="index.html">Sign in</a>
+      <a class="primary lp-cta-btn" href="index.html">Start free<svg class="icon sm"><use href="#i-arrow"/></svg></a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Hero -->
+  <section class="lp-hero">
+    <div class="lp-wrap">
+      <p class="lp-eyebrow"><svg class="icon sm"><use href="#i-spark"/></svg>The private software factory</p>
+      <h1>Describe it.<br><span>It lives.</span></h1>
+      <p class="lp-lede">GENESIS turns one sentence into real, working software that is yours alone — a client manager, a booking system, an inventory tracker — then keeps evolving it as you talk to it. No code. No app store. No dozen SaaS subscriptions.</p>
+      <div class="lp-hero-cta">
+        <a class="primary lp-btn-lg" href="index.html">Create your first app<svg class="icon sm"><use href="#i-arrow"/></svg></a>
+        <a class="ghost lp-btn-lg" href="#how">See how it works</a>
+      </div>
+      <ul class="lp-trust">
+        <li><svg class="icon sm"><use href="#i-lock"/></svg>Private by default</li>
+        <li><svg class="icon sm"><use href="#i-check-circle"/></svg>Nothing leaves without your approval</li>
+        <li><svg class="icon sm"><use href="#i-download"/></svg>Export everything, any time</li>
+      </ul>
+
+      <!-- Live product preview, built in HTML -->
+      <div class="lp-preview" id="product">
+        <div class="lp-preview-tabs" role="tablist" aria-label="Preview an app">
+          <button type="button" role="tab" aria-selected="true" data-preview="crm">Client CRM</button>
+          <button type="button" role="tab" aria-selected="false" data-preview="booking">Salon bookings</button>
+          <button type="button" role="tab" aria-selected="false" data-preview="inventory">Shop inventory</button>
+        </div>
+        <figure class="lp-window" aria-label="Preview of a GENESIS workspace running a living app created from a single description">
+          <div class="lp-chrome" aria-hidden="true">
+            <span class="lp-dots"><i></i><i></i><i></i></span>
+            <span class="lp-url"><svg class="icon sm"><use href="#i-lock"/></svg><span id="pvUrl">genesis.app/workspace</span></span>
+            <span class="lp-chrome-publish"><svg class="icon sm"><use href="#i-globe"/></svg>Publish</span>
+          </div>
+          <div class="lp-window-body">
+            <aside class="lp-side" aria-hidden="true">
+              <div class="lp-side-brand"><img src="logo.svg" alt=""><strong>GENESIS</strong></div>
+              <span class="lp-side-item active"><svg class="icon"><use href="#i-home"/></svg>Workspace</span>
+              <span class="lp-side-item"><svg class="icon"><use href="#i-grid"/></svg>My apps<b>3</b></span>
+              <span class="lp-side-item"><svg class="icon"><use href="#i-globe"/></svg>Publish</span>
+              <span class="lp-side-item"><svg class="icon"><use href="#i-db"/></svg>Memory</span>
+              <span class="lp-side-item"><svg class="icon"><use href="#i-check-circle"/></svg>Approvals<b class="amber">1</b></span>
+              <div class="lp-side-card"><svg class="icon"><use href="#i-shield"/></svg><strong>Your software, your rules</strong><p>Apps ask before anything leaves your workspace.</p></div>
+            </aside>
+            <div class="lp-main">
+              <div class="lp-prompt">
+                <svg class="icon"><use href="#i-spark"/></svg>
+                <p id="pvPrompt">&ldquo;A CRM for my freelance clients — remind me every Friday to chase invoices&rdquo;</p>
+                <span class="lp-prompt-mic"><svg class="icon"><use href="#i-mic"/></svg></span>
+              </div>
+              <div class="lp-app-head">
+                <div>
+                  <span class="lp-kind" id="pvKind">Client manager</span>
+                  <h2 id="pvTitle">Freelance Clients</h2>
+                </div>
+                <span class="lp-live"><i></i>Live · v4</span>
+              </div>
+              <div class="lp-metrics" id="pvMetrics"></div>
+              <div class="lp-rows" id="pvRows"></div>
+              <div class="lp-approval">
+                <span class="lp-approval-icon"><svg class="icon"><use href="#i-check-circle"/></svg></span>
+                <div>
+                  <b id="pvApprovalTitle">Follow-up drafted for Amara Osei</b>
+                  <p id="pvApprovalBody">A polite invoice reminder is ready. It sends only if you approve.</p>
+                </div>
+                <span class="lp-approval-actions"><span class="lp-approve">Approve</span><span class="lp-reject">Reject</span></span>
+              </div>
+            </div>
+          </div>
+        </figure>
+        <p class="lp-preview-note">One description in. A working app out — records, stages, reminders and approval-locked actions included.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="lp-section" id="how">
+    <div class="lp-wrap">
+      <div class="lp-section-head">
+        <p class="eyebrow">How it works</p>
+        <h2>Software at the speed of a sentence</h2>
+        <p>Traditional software makes you adapt to it. GENESIS adapts to you — then keeps adapting, every time your needs change.</p>
+      </div>
+      <div class="lp-steps">
+        <article class="lp-step">
+          <span class="lp-step-num">1</span>
+          <svg class="icon"><use href="#i-mic"/></svg>
+          <h3>Describe it</h3>
+          <p>Say or type what you need in plain language: &ldquo;Bookings for my salon with prices and confirmed stages.&rdquo; GENESIS designs the fields, stages and views for you.</p>
+        </article>
+        <article class="lp-step">
+          <span class="lp-step-num">2</span>
+          <svg class="icon"><use href="#i-layers"/></svg>
+          <h3>Use it, then evolve it</h3>
+          <p>Your app runs immediately, with real records you can edit. Need a phone field, a new stage, a Friday reminder? Ask, and it changes — with version history and one-tap undo.</p>
+        </article>
+        <article class="lp-step">
+          <span class="lp-step-num">3</span>
+          <svg class="icon"><use href="#i-check-circle"/></svg>
+          <h3>Approve what leaves</h3>
+          <p>GENESIS drafts follow-ups, prepares shares and readies publishes — but sending, sharing and publishing stay locked until your approval tap. Always.</p>
+        </article>
+      </div>
+
+      <div class="lp-features">
+        <article><svg class="icon"><use href="#i-db"/></svg><h3>Memory across apps</h3><p>People, organisations, categories and places carry over, so every new app starts with context instead of a blank page.</p></article>
+        <article><svg class="icon"><use href="#i-bell"/></svg><h3>Reminders that act</h3><p>&ldquo;Remind me every Friday to chase invoices&rdquo; becomes a living reminder inside the app it belongs to.</p></article>
+        <article><svg class="icon"><use href="#i-undo"/></svg><h3>Every version kept</h3><p>Each change is versioned. If an evolution is not right, undo returns your app to exactly how it was.</p></article>
+        <article><svg class="icon"><use href="#i-shield"/></svg><h3>Private by architecture</h3><p>Your apps and records live in your own workspace — not a shared database, not a training set, not for sale. Read the <a href="security.html">security overview</a>.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Publish / domain / export -->
+  <section class="lp-section lp-section-alt" id="publish">
+    <div class="lp-wrap">
+      <div class="lp-section-head">
+        <p class="eyebrow">Publish · Domain · Export</p>
+        <h2>Private until you say otherwise.<br>Yours even if you leave.</h2>
+        <p>When an app is ready for the world, publish it in one tap. When you want it on your own domain, connect it. And whatever happens, you can take everything with you.</p>
+      </div>
+      <div class="lp-publish-grid">
+        <article class="lp-publish-card">
+          <div class="lp-card-head"><svg class="icon"><use href="#i-globe"/></svg><h3>Publish in one tap</h3></div>
+          <p>Publishing creates a public link anyone can open. Unpublishing locks it again instantly — your editor and records never leave your workspace.</p>
+          <div class="lp-mini">
+            <span class="lp-mini-label">Public URL</span>
+            <div class="lp-mini-row"><code>genesis.app/a/freelance-clients</code><span class="lp-mini-btn"><svg class="icon sm"><use href="#i-copy"/></svg>Copy</span></div>
+            <span class="lp-mini-status is-ok"><i></i>Public — anyone with the link can open it</span>
+          </div>
+        </article>
+        <article class="lp-publish-card">
+          <div class="lp-card-head"><svg class="icon"><use href="#i-link"/></svg><h3>Your own domain</h3></div>
+          <p>Connect a domain or subdomain you own. GENESIS shows the exact DNS records to add at your registrar and verifies them for you.</p>
+          <div class="lp-mini">
+            <span class="lp-mini-label">Custom domain</span>
+            <div class="lp-mini-row"><code>clients.yourbusiness.com</code><span class="lp-mini-btn">Connect</span></div>
+            <div class="lp-mini-dns"><span><b>CNAME</b><code>clients</code><code>genesis.app</code></span><span><b>TXT</b><code>_genesis</code><code>verify=…</code></span></div>
+            <span class="lp-mini-status is-ok"><i></i>Verified — your domain points at your app</span>
+          </div>
+        </article>
+        <article class="lp-publish-card">
+          <div class="lp-card-head"><svg class="icon"><use href="#i-download"/></svg><h3>Export &amp; own it</h3></div>
+          <p>No lock-in, ever. Export any app — structure, records and history — in the format that suits what you do next.</p>
+          <div class="lp-mini">
+            <span class="lp-mini-label">Export this app</span>
+            <div class="lp-mini-exports"><span><b>JSON</b><small>Data &amp; structure</small></span><span><b>HTML</b><small>Host anywhere</small></span><span><b>ZIP</b><small>Complete package</small></span></div>
+            <span class="lp-mini-status"><i></i>Available on every plan, including Free</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing teaser -->
+  <section class="lp-section" id="pricing">
+    <div class="lp-wrap">
+      <div class="lp-section-head">
+        <p class="eyebrow">Pricing</p>
+        <h2>Start free. Grow into your software factory.</h2>
+        <p>One workspace instead of a stack of subscriptions. Cancel any time — your apps and data export with you.</p>
+      </div>
+      <div class="plans lp-plans">
+        <article class="plan"><span class="tag ghost-tag">.</span><h3>Free</h3><p class="who">For your first living apps.</p><div class="price"><b>$0</b><span>forever</span></div><a class="ghost cta" href="index.html">Start free</a><ul>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>3 living apps</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Voice and text creation</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Approval-locked actions</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Publish and export included</span></li></ul></article>
+        <article class="plan popular"><span class="tag">Most popular</span><h3>Personal</h3><p class="who">For individuals who run their life on custom tools.</p><div class="price"><b>$15</b><span>per month</span></div><a class="primary cta" href="index.html">Start Personal</a><ul>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Unlimited living apps</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Reminders and follow-up drafts</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Cross-app memory that compounds</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Custom domains</span></li></ul></article>
+        <article class="plan"><span class="tag ghost-tag">.</span><h3>Pro</h3><p class="who">For creators and small businesses replacing SaaS.</p><div class="price"><b>$30</b><span>per month</span></div><a class="ghost cta" href="index.html">Start Pro</a><ul>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Everything in Personal</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>CRM, bookings and inventory apps</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Automations and weekly reports</span></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><span>Advanced approvals and audit trail</span></li></ul></article>
+      </div>
+      <p class="lp-pricing-more">Running a family or a team? <a href="pricing.html">See all plans, including Team<svg class="icon sm"><use href="#i-arrow"/></svg></a></p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="lp-section lp-section-alt" id="faq">
+    <div class="lp-wrap lp-faq-wrap">
+      <div class="lp-section-head">
+        <p class="eyebrow">Questions</p>
+        <h2>Everything else you are wondering</h2>
+      </div>
+      <div class="faq lp-faq">
+        <details><summary>How is this different from an app builder?<svg class="icon"><use href="#i-chev-down"/></svg></summary>
+        <p>Builders make public websites and code you then have to maintain. GENESIS makes private, living tools that remember your world, run inside your workspace, and evolve when you talk to them.</p></details>
+        <details><summary>Do I need to code or manage servers?<svg class="icon"><use href="#i-chev-down"/></svg></summary>
+        <p>No. Describe what you need, use the app immediately, and ask for changes in plain language. Hosting, memory, publishing and updates are handled for you.</p></details>
+        <details><summary>Who can see my apps and records?<svg class="icon"><use href="#i-chev-down"/></svg></summary>
+        <p>Only you, until you choose otherwise. Apps are private by default; publishing is a deliberate tap, and unpublishing locks the public link again instantly. See the <a href="privacy.html">privacy policy</a> and <a href="security.html">security overview</a>.</p></details>
+        <details><summary>Can I use my own domain?<svg class="icon"><use href="#i-chev-down"/></svg></summary>
+        <p>Yes. Connect a domain or subdomain you own, add the DNS records GENESIS shows you at your registrar, and tap Verify. Your app then lives at your address, not ours.</p></details>
+        <details><summary>What happens to my data if I cancel?<svg class="icon"><use href="#i-chev-down"/></svg></summary>
+        <p>You can export every app as JSON, standalone HTML or a complete ZIP at any time, on any plan. Deleting your account deletes your workspace data. There is no lock-in to escape from.</p></details>
+        <details><summary>Can GENESIS send messages or publish for me?<svg class="icon"><use href="#i-chev-down"/></svg></summary>
+        <p>It prepares drafts and actions, but anything external — sending, sharing, publishing — stays locked until you approve it. The agent proposes; you decide.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="lp-final">
+    <div class="lp-wrap">
+      <div class="lp-final-card">
+        <img src="logo.svg" alt="">
+        <h2>Your next tool is one sentence away.</h2>
+        <p>Describe the app you wish existed. GENESIS will build it, run it, and keep it evolving with you.</p>
+        <a class="primary lp-btn-lg" href="index.html">Start free<svg class="icon sm"><use href="#i-arrow"/></svg></a>
+        <small>No card required · Private by default · Export any time</small>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="lp-footer">
+  <div class="lp-wrap">
+    <div class="footgrid">
+      <div><div class="footbrand"><img src="logo.svg" alt=""><strong>GENESIS</strong></div><p>The private software factory. Describe it. It lives.</p></div>
+      <div><b>Product</b><a href="#product">Product</a><a href="#how">How it works</a><a href="#publish">Publish</a><a href="pricing.html">Pricing</a><a href="index.html">Open workspace</a></div>
+      <div><b>Company</b><a href="about.html">About</a><a href="contact.html">Contact</a><a href="security.html">Security</a></div>
+      <div><b>Legal</b><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="cookies.html">Cookies</a><a href="refunds.html">Refunds</a></div>
+    </div>
+    <div class="footbase"><span>© 2026 GENESIS</span><span>Describe it. It lives.</span></div>
+  </div>
+</footer>
+
+<script>
+'use strict';
+const PREVIEWS={
+  crm:{kind:'Client manager',title:'Freelance Clients',accent:'#5e6ad2',
+    prompt:'\u201CA CRM for my freelance clients \u2014 remind me every Friday to chase invoices\u201D',
+    metrics:[['$18,450','Pipeline'],['6','Active clients'],['2','Invoices due'],['Fri','Next chase']],
+    rows:[['Amara Osei','Brand identity \u00B7 next: send final files','$4,200','In progress'],
+          ['Northwind Studio','Website rebuild \u00B7 next: review call','$7,800','Proposal'],
+          ['Daniel Adeyemi','Retainer \u00B7 next: monthly report','$1,500','Active']],
+    approval:['Follow-up drafted for Amara Osei','A polite invoice reminder is ready. It sends only if you approve.']},
+  booking:{kind:'Bookings',title:'Glow Studio Bookings',accent:'#e6499b',
+    prompt:'\u201CBookings for my salon with prices and confirmed stages\u201D',
+    metrics:[['14','This week'],['$1,260','Booked value'],['3','Awaiting confirm'],['Sat','Busiest day']],
+    rows:[['Funmi Bello','Braids \u00B7 Saturday 10:00','$120','Confirmed'],
+          ['Sarah Mensah','Gel manicure \u00B7 Saturday 12:30','$55','Confirmed'],
+          ['Priya Nair','Colour and cut \u00B7 Sunday 11:00','$140','Pending']],
+    approval:['Confirmation drafted for Priya Nair','A booking confirmation is ready to send once you approve it.']},
+  inventory:{kind:'Inventory',title:'Shop Inventory',accent:'#00a878',
+    prompt:'\u201CInventory for my shop with reorder levels\u201D',
+    metrics:[['248','Items tracked'],['7','Below reorder'],['$9,340','Stock value'],['2','Orders due']],
+    rows:[['Organic honey 500g','Shelf A2 \u00B7 reorder at 12','8','LOW'],
+          ['Shea butter 250g','Shelf B1 \u00B7 reorder at 20','46','In stock'],
+          ['Palm oil 1L','Store room \u00B7 reorder at 15','31','In stock']],
+    approval:['Reorder drafted for organic honey','A supplier order for 40 jars is ready. Nothing is sent until you approve.']}
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function showPreview(key){
+  const p=PREVIEWS[key]; if(!p) return;
+  document.querySelectorAll('[data-preview]').forEach(b=>
+    b.setAttribute('aria-selected',String(b.dataset.preview===key)));
+  $('pvKind').textContent=p.kind; $('pvKind').style.color=p.accent;
+  $('pvTitle').textContent=p.title; $('pvPrompt').textContent=p.prompt;
+  $('pvMetrics').innerHTML=p.metrics.map(m=>
+    `<div class="lp-metric"><b>${esc(m[0])}</b><span>${esc(m[1])}</span></div>`).join('');
+  $('pvRows').innerHTML=p.rows.map(r=>
+    `<div class="lp-row"><span class="lp-row-main"><b>${esc(r[0])}</b><small>${esc(r[1])}</small></span>`+
+    `<span class="lp-row-amt">${esc(r[2])}</span>`+
+    `<span class="lp-stage" style="background:${p.accent}">${esc(r[3])}</span></div>`).join('');
+  $('pvApprovalTitle').textContent=p.approval[0];
+  $('pvApprovalBody').textContent=p.approval[1];
+}
+document.querySelectorAll('[data-preview]').forEach(b=>
+  b.addEventListener('click',()=>showPreview(b.dataset.preview)));
+showPreview('crm');
+</script>
+</body></html>

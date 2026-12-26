@@ -86,7 +86,8 @@ function renderApp(app){
         <div class="row"><button class="primary small" data-approve="${a.id}">Approve</button>
         <button class="ghost small" data-reject="${a.id}">Reject</button></div></div>`).join('')}</div>`:''}
     ${decided.length?`<div class="decided">${decided.map(a=>`<span>${ic(a.status==='rejected'?'x':'check')}${a.status==='rejected'?'Rejected':'Approved'}: ${esc(a.title)}</span>`).join('')}</div>`:''}
-    ${app.deployed?`<div class="slug">Private deploy: <strong>genesis.app/${esc(app.slug)}</strong><br>Only you can open it until you approve sharing.</div>`:''}
+    ${isPublic(app)?`<div class="slug">Public at <strong>${esc(publicUrlFor(app).replace(/^https?:\/\//,''))}</strong><br>Anyone with the link can open it. Unpublish any time below.</div>`
+      :app.deployed?`<div class="slug">Ready to publish at <strong>${esc(location.host||'genesis.app')}/a/${esc(app.slug)}</strong><br>Locked — only you can open it until you publish.</div>`:''}
     <div class="history">${app.history.slice(-5).map(h=>`v${h.v} · ${esc(h.change)}`).join('<br>')}<br><span class="lock">${ic('lock')}${esc(app.privacy)}</span></div>`;
   $('phone').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act,b.dataset.id));
   $('phone').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editingId=editingId===b.dataset.edit?null:b.dataset.edit;renderApp(active);});
@@ -106,7 +107,7 @@ function renderApp(app){
     if(app.kind==='tracker'&&!values.date) values.date=new Date().toISOString().slice(0,10);
     if(app.kind==='planner'&&!values.when) values.when=new Date().toISOString().slice(0,10);
     act('add',null,values); };
-  renderEditor(app); renderLibrary(); renderMemory();
+  renderEditor(app); renderPublish(app); renderLibrary(); renderMemory();
 }
 function renderEditor(app){
   const colours=['coral','violet','green','blue','pink','amber','teal'];
@@ -137,6 +138,209 @@ function renderEditor(app){
   document.querySelectorAll('[data-delstage]').forEach(b=>b.onclick=()=>cmd('Remove stage '+b.dataset.delstage));
   $('edAddReminder').onclick=()=>{if($('edReminder').value.trim())cmd('Remind me '+$('edReminder').value.trim());};
 }
+/* ---------- Publish / custom domain / export ---------- */
+let publishBusy=false;
+function isPublic(app){return !!(app&&(app.shared||app.visibility==='public'));}
+function publicUrlFor(app){
+  if(!app) return '';
+  if(app.publicUrl) return /^https?:\/\//i.test(app.publicUrl)?app.publicUrl
+    :location.origin+(app.publicUrl.startsWith('/')?'':'/')+app.publicUrl;
+  return app.slug?location.origin+'/a/'+app.slug:'';
+}
+function domainOf(app){
+  const d=app&&app.customDomain;
+  if(!d) return null;
+  return typeof d==='string'?{domain:d,status:'pending'}:d;
+}
+function setPublishNote(msg,isError){
+  const el=$('publishNote'); if(!el) return;
+  el.textContent=msg||''; el.classList.toggle('is-error',!!isError);
+}
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=text;
+    ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta);
+    ta.select(); let ok=false;
+    try{ ok=document.execCommand('copy'); }catch(_){ ok=false; }
+    ta.remove(); return ok;
+  }
+}
+function dnsRecords(cd){
+  const r=cd&&cd.records; if(!r) return [];
+  const norm=(type,x)=>typeof x==='string'
+    ?{type:type||'TXT',name:'@',value:x}
+    :{type:x.type||type||'TXT',name:x.name||x.host||x.hostname||'@',
+      value:x.value||x.target||x.content||x.data||'',ttl:x.ttl};
+  if(Array.isArray(r)) return r.map(x=>norm(null,x)).filter(x=>x.value);
+  return Object.entries(r).flatMap(([k,v])=>Array.isArray(v)?v.map(x=>norm(k,x)):[norm(k,v)])
+    .filter(x=>x.value);
+}
+function domainState(cd){
+  const s=String((cd&&cd.status)||'pending').toLowerCase();
+  if(['verified','active','connected','live','ok'].includes(s))
+    return {cls:'is-ok',label:'Verified',verified:true};
+  if(['failed','error','invalid','rejected'].includes(s))
+    return {cls:'is-error',label:'Needs attention',verified:false};
+  return {cls:'is-pending',label:'Pending DNS',verified:false};
+}
+function renderPublish(app){
+  if(!$('publishPanel')||!app) return;
+  const pub=isPublic(app), url=publicUrlFor(app), cd=domainOf(app);
+  const status=$('publishStatus');
+  status.className='publish-status'+(pub?' is-public':'');
+  status.innerHTML=`<i></i>${pub?'Public':'Private'}`;
+  const urlInput=$('publishUrl');
+  urlInput.value=pub?url:'';
+  urlInput.placeholder=app.slug?`${location.host||'genesis.app'}/a/${app.slug} — publish to activate`:'Publish to create your link';
+  $('copyPublishUrl').disabled=!pub||!url;
+  const open=$('openPublishUrl'); open.hidden=!pub||!url; if(url) open.href=url;
+  $('publishHint').textContent=pub
+    ?'Anyone with this link can open your app. Your editor and records stay private here.'
+    :'Only you can open this app right now. Publishing makes the link above live.';
+  const toggle=$('publishToggle');
+  toggle.disabled=publishBusy;
+  toggle.className=(pub?'ghost':'primary')+' publish-toggle';
+  toggle.innerHTML=pub?`${ic('lock','sm')}<span>Unpublish app</span>`
+    :`${ic('upload','sm')}<span>Publish app</span>`;
+  const input=$('domainInput');
+  if(document.activeElement!==input) input.value=(cd&&cd.domain)||'';
+  const dStatus=$('domainStatus'), records=dnsRecords(cd), state=domainState(cd);
+  dStatus.hidden=!cd;
+  if(cd){ dStatus.className='domain-status '+state.cls; dStatus.textContent=state.label; }
+  $('domainHint').textContent=!cd
+    ?'Use a domain or subdomain you own. We\u2019ll give you the exact DNS records to add at your registrar.'
+    :state.verified
+      ?`${cd.domain} is verified and pointing at this app.`
+      :'Add these records at your registrar, then verify. DNS can take a few minutes to a few hours to spread.';
+  $('domainDns').innerHTML=records.length
+    ?`<div class="dns-list" role="table" aria-label="DNS records to add">
+        <div class="dns-head" role="row"><span>Type</span><span>Name</span><span>Value</span><span></span></div>
+        ${records.map(r=>`<div class="dns-record" role="row">
+          <span class="dns-type">${esc(r.type)}</span>
+          <code title="${esc(r.name)}">${esc(r.name)}</code>
+          <code title="${esc(r.value)}">${esc(r.value)}${r.ttl?` <small>TTL ${esc(r.ttl)}</small>`:''}</code>
+          <button class="iconbtn" type="button" data-copy="${esc(r.value)}" title="Copy value" aria-label="Copy ${esc(r.type)} record value">${ic('copy')}</button>
+        </div>`).join('')}
+      </div>`
+    :(cd&&!state.verified
+      ?'<p class="hint dns-empty">DNS records will appear here once the domain is connected.</p>':'');
+  const verify=$('domainVerify');
+  verify.hidden=!cd; verify.disabled=publishBusy;
+  verify.innerHTML=`${ic('check-circle','sm')}${state.verified?'Re-check DNS':'Verify DNS'}`;
+  $('domainConnect').disabled=publishBusy;
+  $('domainConnect').textContent=cd?'Reconnect':'Connect';
+  document.querySelectorAll('[data-export]').forEach(b=>{b.disabled=publishBusy;});
+}
+function mergePublishResponse(d){
+  if(!d||typeof d!=='object') return active;
+  if(Array.isArray(d.apps)) apps=d.apps;
+  if(d.memory) memory=d.memory;
+  let app=d.app||null;
+  if(!app&&active){
+    app={...active};
+    ['slug','shared','publicUrl','visibility','deployed'].forEach(k=>{
+      if(d[k]!==undefined) app[k]=d[k];});
+    if(d.customDomain!==undefined) app.customDomain=d.customDomain;
+    else if(d.domain||d.status||d.records)
+      app.customDomain={...(domainOf(active)||{}),
+        ...(d.domain?{domain:d.domain}:{}),
+        ...(d.status?{status:d.status}:{}),
+        ...(d.records?{records:d.records}:{})};
+  }
+  if(app){
+    const i=apps.findIndex(a=>a.id===app.id);
+    if(i>=0) apps[i]=app; else apps.push(app);
+    renderApp(app);
+  }
+  return app||active;
+}
+async function publishAction(busyMsg,fn,doneMsg){
+  if(!active||publishBusy) return;
+  publishBusy=true; renderPublish(active); setPublishNote(busyMsg);
+  try{ const app=mergePublishResponse(await fn());
+    setPublishNote(typeof doneMsg==='function'?doneMsg(app):doneMsg);
+  }catch(e){ setPublishNote(e.message||'Something went wrong. Try again.',true); }
+  finally{ publishBusy=false; if(active) renderPublish(active); }
+}
+$('publishToggle').onclick=()=>{
+  const next=!isPublic(active);
+  publishAction(next?'Publishing your app\u2026':'Unpublishing your app\u2026',
+    ()=>api('/api/genesis/publish',{appId:active.id,publish:next}),
+    app=>isPublic(app)
+      ?`Published. Your app is live at ${publicUrlFor(app)}`
+      :'Unpublished. The public link is locked again — only you can open this app.');
+};
+$('copyPublishUrl').onclick=async()=>{
+  const url=$('publishUrl').value; if(!url) return;
+  const ok=await copyText(url);
+  setPublishNote(ok?'Public link copied.':url,!ok);
+  if(ok){ const b=$('copyPublishUrl'); const old=b.innerHTML;
+    b.innerHTML=`${ic('check','sm')}Copied`; setTimeout(()=>{b.innerHTML=old;},1600); }
+};
+function normaliseDomain(raw){
+  return String(raw||'').trim().toLowerCase()
+    .replace(/^https?:\/\//,'').split(/[/?#]/)[0].replace(/\.$/,'');
+}
+$('domainConnect').onclick=()=>{
+  const domain=normaliseDomain($('domainInput').value);
+  $('domainInput').value=domain;
+  if(!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)){
+    setPublishNote('Enter a valid domain, like app.yourbusiness.com.',true);
+    $('domainInput').focus(); return;
+  }
+  publishAction(`Connecting ${domain}\u2026`,
+    ()=>api('/api/genesis/domain',{appId:active.id,domain}),
+    app=>{ const cd=domainOf(app);
+      return cd&&domainState(cd).verified
+        ?`${domain} is connected and verified.`
+        :`${domain} connected. Add the DNS records above at your registrar, then tap Verify DNS.`; });
+};
+$('domainInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); $('domainConnect').click(); }});
+$('domainVerify').onclick=()=>{
+  publishAction('Checking your DNS records\u2026',
+    ()=>api('/api/genesis/domain/verify',{appId:active.id}),
+    app=>{ const cd=domainOf(app), state=domainState(cd);
+      return state.verified
+        ?`Verified. ${cd.domain} now points at this app.`
+        :'Not verified yet. Check the records match exactly, give DNS time to spread, then verify again.'; });
+};
+$('domainDns').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-copy]'); if(!b) return;
+  const ok=await copyText(b.dataset.copy);
+  setPublishNote(ok?'DNS record value copied.':'Copy failed — select the value and copy it manually.',!ok);
+});
+async function downloadExport(format,btn){
+  if(!active||publishBusy) return;
+  publishBusy=true; renderPublish(active);
+  const label=btn.textContent; btn.textContent='Preparing\u2026';
+  setPublishNote(`Preparing your ${format.toUpperCase()} export\u2026`);
+  try{
+    const r=await fetch(`/api/genesis/export?appId=${encodeURIComponent(active.id)}&format=${encodeURIComponent(format)}`,
+      {headers:user?{'x-genesis-user':user.key}:{}});
+    if(!r.ok){
+      let msg='Export failed. Try again.';
+      try{ const d=await r.json(); msg=d.error||msg; }
+      catch(_){ try{ msg=(await r.text())||msg; }catch(__){} }
+      throw new Error(msg);
+    }
+    const blob=await r.blob();
+    const disp=r.headers.get('content-disposition')||'';
+    const m=disp.match(/filename\*=(?:UTF-8'')?([^;]+)/i)||disp.match(/filename="?([^";]+)"?/i);
+    const name=m?decodeURIComponent(m[1].trim().replace(/^"|"$/g,''))
+      :`${active.slug||'genesis-app'}.${format}`;
+    const href=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=href; a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(href),4000);
+    setPublishNote(`Export downloaded: ${name}`);
+  }catch(e){ setPublishNote(e.message||'Export failed. Try again.',true); }
+  finally{ publishBusy=false; btn.textContent=label; if(active) renderPublish(active); }
+}
+document.querySelectorAll('[data-export]').forEach(b=>
+  b.onclick=()=>downloadExport(b.dataset.export,b));
+
 function renderMemory(){
   if(!memory||!memory.recordCount){$('memoryCard').hidden=true;$('lowerGrid').classList.add('single');return;}
   $('lowerGrid').classList.remove('single');
@@ -169,7 +373,7 @@ function renderLibrary(){
   $('libCount').textContent=apps.length?`(${apps.length})`:''; renderDashboard();
   $('apps').innerHTML=apps.length?apps.map(a=>`
     <button class="appcard${active&&a.id===active.id?' selected':''}" data-open="${a.id}"><span class="dot" style="background:${a.accent}">${ic('layers')}</span>
-    <span><b>${esc(a.title)}</b><small>${esc(a.kindLabel)} · v${a.version} · ${a.records.length} entries${a.deployed?' · '+esc(a.slug):''}${(a.pendingActions||[]).some(p=>p.status==='awaiting_approval')?' · approval waiting':''}</small></span><span class="chev">${ic('chev')}</span></button>`).join('')
+    <span><b>${esc(a.title)}</b><small>${esc(a.kindLabel)} · v${a.version} · ${a.records.length} entries${isPublic(a)?' · Public':a.deployed?' · '+esc(a.slug):''}${(a.pendingActions||[]).some(p=>p.status==='awaiting_approval')?' · approval waiting':''}</small></span><span class="chev">${ic('chev')}</span></button>`).join('')
     :`<div class="empty">${ic('layers')}<b>No apps yet</b><p>Describe what you need and GENESIS will build your first living app.</p></div>`;
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{
     const a=apps.find(x=>x.id===b.dataset.open); query=''; editingId=null; renderApp(a);
@@ -245,7 +449,7 @@ function setNav(id){document.querySelectorAll('[data-nav]').forEach(a=>a.classLi
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',()=>setNav(a.dataset.nav)));
 const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.target.hidden&&window.scrollY>240)setNav(e.target.id);});},
   {rootMargin:'-20% 0px -65% 0px'});
-['library','stage','memoryCard','approvalsAnchor'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
+['library','stage','publishPanel','memoryCard','approvalsAnchor'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
 (async()=>{ try{ await loadState(); }catch(e){ $('status').textContent=e.message; } })();

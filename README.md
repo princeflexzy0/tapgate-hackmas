@@ -63,3 +63,34 @@ a domain, verify health/home/phone flow before sharing the URL.
 - Fly compute pending: existing account trial ended, free plan asks for a
   card; community support topic 29430 awaiting reply. No card, no spend.
 - Railway live: https://tapgate-hackmas-production.up.railway.app (GENESIS project).
+
+## Publish, custom domains, export
+- Every app gets a slug and public URL: `<base>/a/<slug>` (copy it in the
+  Publish panel). Private until the owner publishes; then a sanitised
+  read-only page serves title/fields/metrics/records — never prompt,
+  history, reminders or account data. Unpublish returns it to private (404).
+- Custom domain: enter e.g. `app.yourbusiness.com` in the Publish panel.
+  GENESIS returns exact DNS records (CNAME for subdomains, A/ALIAS for apex,
+  TXT `_genesis-verify` ownership token) pointing at
+  `GENESIS_CUSTOM_DOMAIN_TARGET` (default: the Railway host). Add them at
+  your registrar, tap Verify — status goes pending → verified/misconfigured.
+  Once verified + published, the domain serves the app at `/` while the app
+  and data stay on GENESIS servers (TLS via the hosting platform).
+- Export any app: JSON (`genesis-app/v1`), standalone HTML, or ZIP
+  (`index.html` + `app.json` + `README.md`) — sanitised, no credentials.
+
+## API keys (env names only — values in secret store, never repo/chat)
+See `.env.example`. Routing: connector URL → direct API → labelled
+deterministic fallback. `GET /api/config/status` shows configured booleans,
+never values.
+- LLM: `OPENAI_API_KEY` | `GEMINI_API_KEY`/`GOOGLE_API_KEY` | `ANTHROPIC_API_KEY`,
+  `GENESIS_LLM_PROVIDER`, `GENESIS_LLM_MODEL`
+- Voice: `DEEPGRAM_API_KEY` · Memory: `PINECONE_API_KEY` + `PINECONE_HOST`/`PINECONE_INDEX`
+- Archive: `BOX_ACCESS_TOKEN` + `BOX_FOLDER_ID` · Identity: `WORKOS_API_KEY` + `WORKOS_CLIENT_ID`
+- URLs: `GENESIS_PUBLIC_BASE_URL`, `GENESIS_CUSTOM_DOMAIN_TARGET`
+- Sprites connectors: set the matching `*_CONNECTOR_URL` instead of a key.
+
+## Routes
+`/` landing · `/app` workspace · `/a/<slug>` published app ·
+`/pricing.html` + privacy/terms/security/cookies/refunds/about/contact.
+Hack-mas deadline: 09:00 WAT 2 Jan 2027 (submit by 31 Dec).

@@ -32,6 +32,11 @@
 <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4.5 13 7.5-13 7.5z"/></symbol>
 <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h6l1.5 2h3L15 13h6"/></symbol>
 <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9z"/></symbol>
+<symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V7a1.5 1.5 0 0 1 1.5-1.5H11"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M4 19h16"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8l5-5 5 5"/><path d="M4 19h16"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></symbol>
 </defs></svg>
 
 <div class="app-shell">
@@ -42,6 +47,7 @@
       <a href="#workspace" data-nav="workspace" class="active"><svg class="icon"><use href="#i-home"/></svg>Workspace</a>
       <a href="#library" data-nav="library"><svg class="icon"><use href="#i-grid"/></svg>My apps<b id="navAppCount" hidden></b></a>
       <a href="#stage" data-nav="stage"><svg class="icon"><use href="#i-sliders"/></svg>Editor</a>
+      <a href="#publishPanel" data-nav="publishPanel"><svg class="icon"><use href="#i-globe"/></svg>Publish</a>
       <a href="#memoryCard" data-nav="memoryCard"><svg class="icon"><use href="#i-db"/></svg>Memory</a>
       <a href="#approvalsAnchor" data-nav="approvalsAnchor"><svg class="icon"><use href="#i-check-circle"/></svg>Approvals<b id="navApprovalCount" hidden></b></a>
     </nav>
@@ -127,6 +133,57 @@
           <div id="editor"></div>
         </div>
       </div>
+
+      <section class="panel publish-panel" id="publishPanel" aria-labelledby="publishTitle">
+        <div class="panel-head">
+          <div><p class="section-label">Publish</p><h2 id="publishTitle">Share it when you&rsquo;re ready</h2></div>
+          <span class="publish-status" id="publishStatus"><i></i>Private</span>
+        </div>
+        <p class="panel-copy">Your app stays private until you publish it. Publishing creates a public link anyone can open; unpublishing locks it again instantly. Your records and editor always stay in this workspace.</p>
+
+        <div class="publish-grid">
+          <div class="publish-card">
+            <div class="publish-card-head"><svg class="icon"><use href="#i-globe"/></svg><h3>Public link</h3></div>
+            <label for="publishUrl">Public URL</label>
+            <div class="url-row">
+              <input id="publishUrl" readonly value="" placeholder="Publish to create your link" aria-describedby="publishHint">
+              <button class="ghost small" id="copyPublishUrl" type="button"><svg class="icon sm"><use href="#i-copy"/></svg>Copy</button>
+              <a class="ghost small" id="openPublishUrl" href="#" target="_blank" rel="noopener" hidden>Open<svg class="icon sm"><use href="#i-external"/></svg></a>
+            </div>
+            <p class="hint" id="publishHint">Only you can open this app right now.</p>
+            <button class="primary publish-toggle" id="publishToggle" type="button"><svg class="icon sm"><use href="#i-upload"/></svg><span>Publish app</span></button>
+          </div>
+
+          <div class="publish-card">
+            <div class="publish-card-head"><svg class="icon"><use href="#i-link"/></svg><h3>Custom domain</h3>
+              <span class="domain-status" id="domainStatus" hidden></span></div>
+            <label for="domainInput">Your domain</label>
+            <div class="url-row">
+              <input id="domainInput" placeholder="app.yourbusiness.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url">
+              <button class="ghost small" id="domainConnect" type="button">Connect</button>
+            </div>
+            <p class="hint" id="domainHint">Use a domain or subdomain you own. We&rsquo;ll give you the exact DNS records to add at your registrar.</p>
+            <div id="domainDns"></div>
+            <button class="ghost small domain-verify" id="domainVerify" type="button" hidden><svg class="icon sm"><use href="#i-check-circle"/></svg>Verify DNS</button>
+          </div>
+
+          <div class="publish-card">
+            <div class="publish-card-head"><svg class="icon"><use href="#i-download"/></svg><h3>Export &amp; own it</h3></div>
+            <p class="publish-copy">Take this app with you at any time — structure, records and history included. No lock-in.</p>
+            <div class="export-row">
+              <button class="ghost small" type="button" data-export="json">JSON</button>
+              <button class="ghost small" type="button" data-export="html">HTML</button>
+              <button class="ghost small" type="button" data-export="zip">ZIP</button>
+            </div>
+            <ul class="export-notes">
+              <li><b>JSON</b><span>Data and structure for developers</span></li>
+              <li><b>HTML</b><span>A standalone page you can host anywhere</span></li>
+              <li><b>ZIP</b><span>The complete package, ready to archive</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="hint publish-note" id="publishNote" role="status" aria-live="polite"></p>
+      </section>
     </section>
 
     <section class="lower-grid" id="lowerGrid">

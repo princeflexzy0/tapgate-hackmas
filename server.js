@@ -1,26 +1,42 @@
 'use strict';
+/**
+ * GENESIS server — landing + private workspace + public app URLs.
+ * Provider env names (values in deployment secret store / Sprites connectors):
+ *   OPENAI_API_KEY | GEMINI_API_KEY/GOOGLE_API_KEY | ANTHROPIC_API_KEY
+ *   GENESIS_LLM_PROVIDER/MODEL, DEEPGRAM_API_KEY, PINECONE_API_KEY+HOST/INDEX,
+ *   BOX_ACCESS_TOKEN+BOX_FOLDER_ID, WORKOS_API_KEY+WORKOS_CLIENT_ID,
+ *   *_CONNECTOR_URL overrides, GENESIS_PUBLIC_BASE_URL, GENESIS_CUSTOM_DOMAIN_TARGET.
+ * Unconfigured providers fall back to labelled deterministic mode.
+ */
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { generateApp, evolveApp, undoApp, actOnApp, extractMemory, searchRecords, PRICING } = require('./src/genesis');
-const { transcribe } = require('./src/deepgram');
-const { pineconeSearch, boxSave, workosVerify, connectorStatus } = require('./src/connectors');
+const { generateApp, evolveApp, undoApp, actOnApp, extractMemory, searchRecords, metrics, PRICING } = require('./src/genesis');
+const providers = require('./src/providers');
+const { configStatus } = require('./src/config');
+const publish = require('./src/publish');
 const { createMemory } = require('./src/memory');
-
 const memory = createMemory(process.env.STATE_FILE || undefined);
 const PUBLIC = path.join(__dirname, 'public');
-const TYPES = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.svg':'image/svg+xml',
-  '.webp':'image/webp', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon' };
+const TYPES = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.svg':'image/svg+xml', '.webp':'image/webp', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon' };
 function json(res, code, body){ res.writeHead(code,{'content-type':'application/json'}); res.end(JSON.stringify(body)); }
-function readBody(req){ return new Promise((resolve,reject)=>{ let d=''; req.on('data',c=>{d+=c; if(d.length>1e6) reject(new Error('Too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch{reject(new Error('Bad JSON'));} }); }); }
-/**
- * Auth: WorkOS is the production identity layer (SSO / magic link via the
- * Sprites connector, keys never on the Sprite). In this demo WorkOS is a
- * labelled mock: sign-in takes name+email only — NEVER a password — and
- * each user gets a private library keyed by a hash of their email.
- * Guest library is separate and shared only on this demo server.
- */
+function html(res, code, body){ res.writeHead(code,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}); res.end(body); }
+function readBody(req){ return new Promise((resolve,reject)=>{ let d=''; req.on('data',c=>{d+=c; if(d.length>4e6) reject(new Error('Too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch{reject(new Error('Bad JSON'));} }); }); }
+function baseUrl(req){
+  const env = String(process.env.GENESIS_PUBLIC_BASE_URL||'').trim().replace(/\/+$/,'');
+  if(/^https?:\/\//.test(env)) return env;
+  const proto = String(req.headers['x-forwarded-proto']||'http').split(',')[0].trim();
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
+  return `${proto}://${host}`;
+}
+function domainTarget(req){
+  const env = String(process.env.GENESIS_CUSTOM_DOMAIN_TARGET||'').trim();
+  if(env) return env;
+  try{ const h=new URL(baseUrl(req)).hostname;
+    return (h==='localhost'||h==='127.0.0.1') ? 'tapgate-hackmas-production.up.railway.app' : h;
+  }catch{ return 'tapgate-hackmas-production.up.railway.app'; }
+}
 function genesisState(s){
   if(!s.genesis) s.genesis={apps:[],activeId:null,waitlist:[],users:{}};
   if(!s.genesis.waitlist) s.genesis.waitlist=[];
@@ -33,27 +49,57 @@ function userKey(req, body){
 }
 function library(s, key){
   const g=genesisState(s);
-  if(key==='guest') return g; // guest apps/activeId live at top level (back-compat)
+  if(key==='guest') return g;
   if(!g.users[key]) g.users[key]={apps:[],activeId:null,name:'',email:''};
   return g.users[key];
 }
-function publicState(s, key){
-  const lib=library(s,key);
-  return { genesis:{apps:lib.apps,activeId:lib.activeId},
-           user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false}
-                               : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
-           memory:extractMemory(lib.apps), pricing:PRICING, connectors:connectorStatus(),
-           auth:{provider:'WorkOS',mode:connectorStatus().workos,
-                 note:'WorkOS SSO/magic-link in production via connector. Demo sign-in is labelled mock — no password is ever asked or stored.'} };
+function allApps(s){
+  const g=genesisState(s);
+  const out=(g.apps||[]).map(app=>({app,owner:'guest'}));
+  for(const [key,lib] of Object.entries(g.users||{}))
+    for(const app of lib.apps||[]) out.push({app,owner:key});
+  return out;
 }
-
+function decorate(req, app){
+  if(!app) return app;
+  const slug = app.slug || publish.slugify(app.title);
+  return { ...app, slug, publicUrl:`${baseUrl(req)}/a/${slug}`, visibility: app.shared ? 'public' : 'private' };
+}
+function decorateAll(req, apps){ return (apps||[]).map(a=>decorate(req,a)); }
+function publicState(req, s, key){
+  const lib=library(s,key); const status=configStatus();
+  return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
+    user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false} : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
+    memory:extractMemory(lib.apps), pricing:PRICING, connectors:status, providers:status,
+    auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
+      note:'WorkOS SSO/magic-link when WORKOS_API_KEY + WORKOS_CLIENT_ID (or connector) are set. No password is ever asked or stored.'} };
+}
+function findOwned(lib, appId){
+  const i=lib.apps.findIndex(a=>a.id===(appId||lib.activeId));
+  if(i<0) throw new Error('App not found — create one first');
+  return i;
+}
+function appResponse(req, state, key, app, extra={}){
+  const lib=library(state,key);
+  return { app:decorate(req,app), apps:decorateAll(req,lib.apps), memory:extractMemory(lib.apps), ...extra };
+}
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,'http://localhost');
   try{
-    if(url.pathname==='/api/health') return json(res,200,{ok:true,service:'genesis',mode:'demo',connectors:connectorStatus()});
-    if(url.pathname==='/api/state'&&req.method==='GET'){
-      const s=memory.load(); return json(res,200,publicState(s,userKey(req)));
+    const s0=memory.load();
+    const host=String(req.headers.host||'').split(':')[0].toLowerCase();
+    if(host && !url.pathname.startsWith('/api/')){
+      const hit=allApps(s0).find(({app})=>app.shared && app.customDomain?.domain===host && app.customDomain?.status==='verified');
+      if(hit && (url.pathname==='/'||url.pathname==='/index.html'))
+        return html(res,200,publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
+    if(url.pathname==='/api/health') return json(res,200,{ok:true,service:'genesis',mode:'live',
+      providers:configStatus(),publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
+      hackmasDeadline:'2027-01-02T09:00:00+01:00'});
+    if(url.pathname==='/api/config/status'&&req.method==='GET')
+      return json(res,200,{providers:configStatus(),publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET']});
+    if(url.pathname==='/api/state'&&req.method==='GET') return json(res,200,publicState(req,s0,userKey(req)));
     if(url.pathname==='/api/auth/signin'&&req.method==='POST'){
       const body=await readBody(req);
       const email=String(body.email||'').trim().toLowerCase();
@@ -61,50 +107,120 @@ const server = http.createServer(async (req,res)=>{
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email to sign in');
       if(body.password) throw new Error('GENESIS never asks for a password — WorkOS magic link / SSO handles sign-in');
       const key='u_'+crypto.createHash('sha256').update(email).digest('hex').slice(0,24);
-      const verified=await workosVerify({actor:email});
+      const verified=await providers.workosVerify({actor:email,email});
+      const authUrl=await providers.workosAuthUrl({email}).catch(()=>null);
       const state=memory.update(s=>{ const lib=library(s,key); lib.name=name; lib.email=email; });
-      return json(res,200,{...publicState(state,key),verified,
-        note:'Signed in (WorkOS labelled mock in demo). Your library is private to this account.'});
+      return json(res,200,{...publicState(req,state,key),verified,authUrl,note:'Signed in. Your library is private to this account.'});
     }
     if(url.pathname==='/api/reset'&&req.method==='POST'){ memory.reset(); return json(res,200,{ok:true}); }
     if(url.pathname==='/api/genesis/generate'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body);
-      const heard=await transcribe({transcript:body.transcript||body.prompt,audioBase64:body.audioBase64});
-      const [similar,owner]=await Promise.all([pineconeSearch({kind:body.kind||'app'}),workosVerify({actor:key})]);
-      const prior=memory.load(); const app=generateApp(heard.transcript,{kind:body.kind,memory:library(prior,key).apps});
-      const saved=await boxSave({name:`${app.id}.json`,app});
+      const heard=await providers.transcribeAudio({transcript:body.transcript||body.prompt,audioBase64:body.audioBase64});
+      const prompt=heard.transcript||body.prompt;
+      const [spec,similar,owner]=await Promise.all([
+        providers.llmGenerateSpec(prompt).catch(()=>null),
+        providers.pineconeSearch({kind:body.kind||'app',text:prompt}).catch(()=>null),
+        providers.workosVerify({actor:key}).catch(()=>null)]);
+      const specData=spec?.spec||spec||{};
+      const prior=memory.load();
+      const app=generateApp(prompt,{kind:body.kind||specData.kind,memory:library(prior,key).apps});
+      if(specData.title) app.title=String(specData.title).slice(0,80);
+      if(Array.isArray(specData.fields)&&specData.fields.length){
+        app.fields=specData.fields.slice(0,12);
+        app.records.forEach(r=>app.fields.forEach(f=>{ if(!(f in r)) r[f]=''; }));
+      }
+      if(Array.isArray(specData.stages)&&specData.stages.length) app.stages=specData.stages.slice(0,8);
+      if(/^#[0-9a-f]{6}$/i.test(specData.accent||'')) app.accent=specData.accent;
+      if(specData.summary) app.description=String(specData.summary).slice(0,280);
+      app.metrics=metrics(app);
+      publish.ensureSlug(app, allApps(prior).map(x=>x.app));
+      const [saved,indexed]=await Promise.all([
+        providers.boxSave({name:`${app.id}.json`,app:publish.publicApp(app)}).catch(()=>null),
+        providers.pineconeUpsert({id:app.id,text:`${app.title} ${app.kindLabel} ${prompt}`,metadata:{kind:app.kind,slug:app.slug}}).catch(()=>null)]);
       const state=memory.update(s=>{ const lib=library(s,key); lib.apps=[app,...lib.apps].slice(0,24); lib.activeId=app.id;
         s.audit=[...(s.audit||[]),{event:'genesis_created',appId:app.id,kind:app.kind,user:key,at:new Date().toISOString()}].slice(-50); });
-      const lib=library(state,key);
-      return json(res,200,{app,heard,connectors:{similar,owner,saved,status:connectorStatus()},apps:lib.apps,memory:extractMemory(lib.apps)});
+      return json(res,200,appResponse(req,state,key,app,{heard,spec:specData,connectors:{similar,owner,saved,indexed,status:configStatus()}}));
     }
     if(url.pathname==='/api/genesis/evolve'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body); let out;
-      const state=memory.update(s=>{ const lib=library(s,key); const i=lib.apps.findIndex(a=>a.id===(body.appId||lib.activeId));
-        if(i<0) throw new Error('No app to evolve — create one first');
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         out=evolveApp(lib.apps[i],body.command); lib.apps[i]=out.app; lib.activeId=out.app.id; });
-      const lib=library(state,key);
-      return json(res,200,{...out,apps:lib.apps,memory:extractMemory(lib.apps)});
+      return json(res,200,appResponse(req,state,key,out.app,{change:out.change}));
     }
     if(url.pathname==='/api/genesis/act'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body); let app;
-      const state=memory.update(s=>{ const lib=library(s,key); const i=lib.apps.findIndex(a=>a.id===(body.appId||lib.activeId));
-        if(i<0) throw new Error('No active app'); app=actOnApp(lib.apps[i],body.action||{}); lib.apps[i]=app; });
-      const lib=library(state,key);
-      return json(res,200,{app,apps:lib.apps,memory:extractMemory(lib.apps)});
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
+        app=actOnApp(lib.apps[i],body.action||{}); lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app));
     }
     if(url.pathname==='/api/genesis/undo'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body); let app;
-      const state=memory.update(s=>{ const lib=library(s,key); const i=lib.apps.findIndex(a=>a.id===(body.appId||lib.activeId));
-        if(i<0) throw new Error('No app to undo'); app=undoApp(lib.apps[i]); lib.apps[i]=app; });
-      const lib=library(state,key);
-      return json(res,200,{app,apps:lib.apps,memory:extractMemory(lib.apps)});
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
+        app=undoApp(lib.apps[i]); lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app));
     }
     if(url.pathname==='/api/genesis/search'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body);
-      const s=memory.load(); const lib=library(s,key);
-      const app=lib.apps.find(a=>a.id===(body.appId||lib.activeId)); if(!app) throw new Error('No active app');
+      const lib=library(s0,key); const app=lib.apps[findOwned(lib,body.appId)];
       return json(res,200,{records:searchRecords(app,body.query),query:body.query||''});
+    }
+    if(url.pathname==='/api/genesis/publish'&&req.method==='POST'){
+      const body=await readBody(req); const key=userKey(req,body); let app;
+      const want=body.publish!==false;
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
+        app=lib.apps[i]; publish.ensureSlug(app, allApps(s).filter(x=>x.app.id!==app.id).map(x=>x.app));
+        app.shared=want; app.deployed=want; app.visibility=want?'public':'private';
+        app.publishedAt=want?new Date().toISOString():null;
+        app.history=[...(app.history||[]),{v:app.version,change:want?`Published /a/${app.slug}`:'Unpublished — back to private',at:new Date().toISOString()}];
+        lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app,{publicUrl:`${baseUrl(req)}/a/${app.slug}`,published:want}));
+    }
+    if(url.pathname==='/api/genesis/domain'&&req.method==='POST'){
+      const body=await readBody(req); const key=userKey(req,body);
+      const v=publish.validateDomain(body.domain||'');
+      if(!v.valid) throw new Error(v.errors?.[0]||'Enter a valid domain, e.g. app.yourbusiness.com');
+      const target=domainTarget(req);
+      const instructions=publish.dnsInstructions(v.domain,target);
+      let app;
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
+        app=lib.apps[i];
+        app.customDomain={domain:v.domain,status:'pending',targetHost:target,records:instructions.records,
+          verifyToken:instructions.verifyToken,notes:instructions.notes,connectedAt:new Date().toISOString(),checkedAt:null};
+        lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app,{domain:v.domain,status:'pending',records:instructions.records,notes:instructions.notes,targetHost:target}));
+    }
+    if(url.pathname==='/api/genesis/domain/verify'&&req.method==='POST'){
+      const body=await readBody(req); const key=userKey(req,body);
+      const lib0=library(s0,key); const app0=lib0.apps[findOwned(lib0,body.appId)];
+      if(!app0.customDomain?.domain) throw new Error('Connect a custom domain first');
+      const check=await publish.checkDomain(app0.customDomain.domain,
+        {targetHost:app0.customDomain.targetHost||domainTarget(req),verifyToken:app0.customDomain.verifyToken});
+      let app;
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
+        app=lib.apps[i]; app.customDomain={...app.customDomain,status:check.status,verified:check.verified,
+          checks:check.checks,errors:check.errors,checkedAt:check.checkedAt};
+        lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app,{domain:app.customDomain.domain,status:check.status,verified:check.verified,check}));
+    }
+    if(url.pathname==='/api/genesis/export'&&req.method==='GET'){
+      const key=userKey(req); const lib=library(s0,key);
+      const app=lib.apps[findOwned(lib,url.searchParams.get('appId'))];
+      publish.ensureSlug(app,[]);
+      const format=String(url.searchParams.get('format')||'json').toLowerCase();
+      if(format==='json'){
+        res.writeHead(200,{'content-type':'application/json','content-disposition':`attachment; filename="${app.slug}.json"`});
+        return res.end(publish.exportJson(app));
+      }
+      if(format==='html'){
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8','content-disposition':`attachment; filename="${app.slug}.html"`});
+        return res.end(publish.exportStandaloneHtml(app));
+      }
+      if(format==='zip'){
+        const zip=publish.exportZip(app);
+        res.writeHead(200,{'content-type':'application/zip','content-length':zip.length,'content-disposition':`attachment; filename="${app.slug}.zip"`});
+        return res.end(zip);
+      }
+      throw new Error('Export format must be json, html or zip');
     }
     if(url.pathname==='/api/waitlist'&&req.method==='POST'){
       const body=await readBody(req); const email=String(body.email||'').trim().toLowerCase();
@@ -113,16 +229,28 @@ const server = http.createServer(async (req,res)=>{
       memory.update(s=>{ const g=genesisState(s);
         if(!g.waitlist.some(w=>w.email===email)){ g.waitlist.push({email,plan:body.plan||'Personal',at:new Date().toISOString()}); joined=true; }
         count=g.waitlist.length; });
-      return json(res,200,{ok:true,joined,count,note:'Waitlist saved on this demo server only. No email sent.'});
+      return json(res,200,{ok:true,joined,count,note:'You are on the list. We will email you when your plan opens.'});
     }
     if(url.pathname==='/api/genesis/select'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body);
-      const state=memory.update(s=>{ const lib=library(s,key); if(!lib.apps.some(a=>a.id===body.appId)) throw new Error('App not found'); lib.activeId=body.appId; });
-      return json(res,200,publicState(state,key));
+      const state=memory.update(s=>{ const lib=library(s,key); findOwned(lib,body.appId); lib.activeId=body.appId; });
+      return json(res,200,publicState(req,state,key));
     }
-    const file=url.pathname==='/'?'index.html':url.pathname.slice(1);
+    const pubMatch=url.pathname.match(/^\/a\/([a-z0-9-]+)\/?$/i);
+    if(pubMatch&&req.method==='GET'){
+      const hit=allApps(s0).find(({app})=>app.slug===pubMatch[1].toLowerCase());
+      if(!hit||!hit.app.shared)
+        return html(res,404,`<!doctype html><title>Not published — GENESIS</title><body style="font-family:system-ui;padding:48px;text-align:center"><h1>This app is private</h1><p>The owner has not published <b>/a/${pubMatch[1]}</b>, or it does not exist.</p><p><a href="/">GENESIS</a></p></body>`);
+      return html(res,200,publish.renderPublicHtml(hit.app, baseUrl(req)));
+    }
+    if(url.pathname==='/'||url.pathname==='/landing.html')
+      return html(res,200,fs.readFileSync(path.join(PUBLIC,'landing.html'),'utf8'));
+    if(url.pathname==='/app'||url.pathname==='/workspace')
+      return html(res,200,fs.readFileSync(path.join(PUBLIC,'index.html'),'utf8'));
+    const file=url.pathname.slice(1);
     const full=path.join(PUBLIC,path.normalize(file));
-    if(!full.startsWith(PUBLIC)||!fs.existsSync(full)){ res.writeHead(404); return res.end('Not found'); }
+    if(!full.startsWith(PUBLIC)||!fs.existsSync(full)||fs.statSync(full).isDirectory()){
+      res.writeHead(404,{'content-type':'text/html'}); return res.end('Not found'); }
     res.writeHead(200,{'content-type':TYPES[path.extname(full)]||'application/octet-stream',
       'cache-control':path.extname(full)==='.html'?'no-cache':'public, max-age=3600'});
     return res.end(fs.readFileSync(full));

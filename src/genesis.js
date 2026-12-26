@@ -129,7 +129,8 @@ function generateApp(prompt, opts={}){
     accent: base.accent, theme:'ivory',
     fields:[...base.fields], stages:[...base.stages],
     records: seedRecords(kind), version:1,
-    slug: null, deployed:false, shared:false,
+    slug: (titleFrom(text,kind).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)||'my-app'),
+    deployed:false, shared:false, visibility:'private', customDomain:null,
     reminders:[], pendingActions:[], snapshots:[],
     remembered: remembered && remembered.recordCount
       ? `Knows ${remembered.people.length} people, ${remembered.categories.length} categories from your other apps`
@@ -194,12 +195,12 @@ function evolveApp(app, command){
       createdAt:new Date().toISOString()});
     change=`Drafted follow-up to ${who} — locked until you approve`; }
   else if(/\b(deploy|publish|share|launch)\b/i.test(cmd)){
-    next.slug = next.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)||'my-app';
-    next.deployed=true; next.shared=false;
+    next.slug = next.slug || next.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)||'my-app';
+    next.deployed=true;
     next.pendingActions.unshift({id:uid('act'),type:'share',status:'awaiting_approval',
-      title:`Share genesis.app/${next.slug}`,body:'Sharing stays locked until you approve.',
+      title:`Publish /a/${next.slug}`,body:'Your public URL stays locked until you approve publishing.',
       createdAt:new Date().toISOString()});
-    change=`Private deploy ready: genesis.app/${next.slug} (sharing locked)`; }
+    change=`Publish ready: /a/${next.slug} (locked until you approve)`; }
   else { next.note = cmd; change=`Evolved: ${cmd}`; }
   bump(next, change, prev);
   return { app:next, change };
@@ -231,7 +232,7 @@ function actOnApp(app, action={}){
     if(a.status!=='awaiting_approval') throw new Error('Already decided');
     a.status = action.type==='approve' ? 'approved_not_sent' : 'rejected';
     a.decidedAt=new Date().toISOString();
-    if(a.type==='share'&&action.type==='approve') next.shared=false; // demo: intent only, never publishes
+    if(a.type==='share'&&action.type==='approve'){ next.shared=true; next.deployed=true; next.visibility='public'; }
     bump(next, `${action.type==='approve'?'Approved':'Rejected'}: ${a.title}`, app);
     return next;
   } else if(action.type==='toggleReminder'){
