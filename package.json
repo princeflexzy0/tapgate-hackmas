@@ -1,0 +1,11 @@
+{
+  "name": "tapgate-hackmas",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Approval-gated voice career agent for Fly Hack-mas (Sprite + Deepgram connector)",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
