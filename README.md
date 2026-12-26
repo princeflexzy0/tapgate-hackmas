@@ -82,7 +82,11 @@ a domain, verify health/home/phone flow before sharing the URL.
 ## API keys (env names only — values in secret store, never repo/chat)
 See `.env.example`. Routing: connector URL → direct API → labelled
 deterministic fallback. `GET /api/config/status` shows configured booleans,
-never values.
+payment test/live mode labels (from key prefix only), the env-name setup
+guide and a readiness summary — never values. The workspace **Providers**
+panel renders the same data, and `POST /api/providers/test` runs a safe
+configuration test: presence checks plus Stripe/Paystack checkout dry-runs
+(`previewCheckout`) with no provider contact and no charge created.
 - LLM: `OPENAI_API_KEY` | `GEMINI_API_KEY`/`GOOGLE_API_KEY` | `ANTHROPIC_API_KEY`,
   `GENESIS_LLM_PROVIDER`, `GENESIS_LLM_MODEL`
 - Voice: `DEEPGRAM_API_KEY` · Memory: `PINECONE_API_KEY` + `PINECONE_HOST`/`PINECONE_INDEX`
@@ -111,3 +115,7 @@ Hack-mas deadline: 09:00 WAT 2 Jan 2027 (submit by 31 Dec).
   (`PAYSTACK_SECRET_KEY`, `STRIPE_SECRET_KEY`) are set by the operator in the
   deployment secret store; until then checkout returns labelled
   `setup_required`. Customer money goes to the seller, never GENESIS custody.
+  Test/live mode is labelled everywhere payments appear (workspace panel,
+  payment cards, checkout responses): `sk_test_` = “Test mode — no real
+  money moves”, `sk_live_` = live; unrecognised prefixes are labelled
+  unknown rather than guessed.

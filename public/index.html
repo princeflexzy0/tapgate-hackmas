@@ -50,6 +50,7 @@
       <a href="#publishPanel" data-nav="publishPanel"><svg class="icon"><use href="#i-globe"/></svg>Publish</a>
       <a href="#memoryCard" data-nav="memoryCard"><svg class="icon"><use href="#i-db"/></svg>Memory</a>
       <a href="#approvalsAnchor" data-nav="approvalsAnchor"><svg class="icon"><use href="#i-check-circle"/></svg>Approvals<b id="navApprovalCount" hidden></b></a>
+      <a href="#providersPanel" data-nav="providersPanel"><svg class="icon"><use href="#i-link"/></svg>Providers<b id="navProviderCount" hidden></b></a>
     </nav>
     <div class="side-card">
       <svg class="icon"><use href="#i-shield"/></svg>
@@ -74,7 +75,7 @@
         <p class="top-sub" id="workspaceSub">Create an app, run it here, and evolve it whenever your needs change.</p>
       </div>
       <div class="top-actions">
-        <span class="sync-pill"><i></i>Workspace ready</span>
+        <span class="sync-pill" id="syncPill"><i></i><span id="syncPillText">Workspace ready</span></span>
         <span id="authArea"></span>
       </div>
     </header>
@@ -146,7 +147,7 @@
       </section>
       <section class="panel" id="paymentsPanel" hidden>
         <div class="panel-head"><div><p class="section-label">Payments</p><h2>Get paid by your customers</h2></div></div>
-        <p class="panel-copy">Connect Stripe (global) or Paystack (Nigeria/Africa). Customer money goes to <b>your</b> account; GENESIS takes its commission automatically on each sale.</p>
+        <p class="panel-copy">Connect Stripe (global) or Paystack (Nigeria/Africa). Customer money goes to <b>your</b> account; GENESIS takes its commission automatically on each sale. <span id="payModeLine">Mode is shown on each card — test mode never moves real money.</span></p>
         <div class="pay-grid" id="payGrid"></div>
         <p class="hint" id="payNote" role="status"></p>
       </section>
@@ -214,6 +215,23 @@
       </section>
     </section>
 
+    <section class="panel providers-panel" id="providersPanel" aria-labelledby="providersTitle">
+      <div class="panel-head">
+        <div><p class="section-label">Providers</p><h2 id="providersTitle">Connected services &amp; setup</h2></div>
+        <span class="publish-status" id="providersSummary"><i></i>Checking…</span>
+      </div>
+      <p class="panel-copy">What is configured on this deployment, what runs on fallback, and exactly which environment variables to set. Only configured / not-configured is shown — secret values are never sent to this page, and you should never paste a key here. Set keys in your deployment secret store, then refresh.</p>
+      <div class="providers-grid" id="providersGrid" aria-live="polite">
+        <div class="empty plain"><b>Loading provider status…</b></div>
+      </div>
+      <div class="providers-actions">
+        <button class="ghost small" id="providersRefresh" type="button">Refresh status</button>
+        <button class="primary small" id="providersTest" type="button">Run configuration test</button>
+        <span class="hint providers-note" id="providersNote" role="status" aria-live="polite">The test checks configuration only — it contacts no provider and creates no checkout or charge.</span>
+      </div>
+      <div id="providersTestResult"></div>
+    </section>
+
     <footer class="workspace-foot">
       <span>© 2026 GENESIS</span>
       <nav><a href="about.html">About</a><a href="pricing.html">Pricing</a><a href="privacy.html">Privacy</a><a href="security.html">Security</a><a href="terms.html">Terms</a><a href="refunds.html">Refunds</a><a href="contact.html">Contact</a></nav>
@@ -240,7 +258,7 @@
     <button class="primary" id="authSubmit" type="button">Continue<svg class="icon sm"><use href="#i-arrow"/></svg></button>
     <button class="ghost" id="authCancel" type="button">Continue as guest</button>
     <p class="hint" id="authNote" style="text-align:center"></p>
-    <div class="workos"><svg class="icon"><use href="#i-lock"/></svg>Secured by WorkOS · SSO &amp; magic link · No password required</div>
+    <div class="workos"><svg class="icon"><use href="#i-lock"/></svg><span id="workosLine">WorkOS-ready · SSO &amp; magic link · No password required</span></div>
   </div>
 </div>
 <script src="app.js"></script>

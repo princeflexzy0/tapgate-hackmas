@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { generateSite, renderSiteHtml, publicSite } = require('../src/site');
 
 const ALL_PAGES = ['home', 'shop', 'product', 'pricing', 'login', 'privacy', 'contact'];
@@ -284,4 +286,134 @@ test('renderSiteHtml: only Unsplash images are external assets', () => {
     assert.ok(url.startsWith('https://images.unsplash.com/')
       || url.startsWith('https://genesis.example/a/bloom-and-co/'), `unexpected external URL ${url}`);
   }
+});
+
+const decodeFavicon = (bm) => decodeURIComponent(bm.favicon.split(',').slice(1).join(','));
+
+test('brandMark: auto-generated initials/style/shape/icon/colors + favicon on every site', () => {
+  const site = bloom();
+  assert.deepEqual(
+    [site.brandMark.initials, site.brandMark.style, site.brandMark.shape, site.brandMark.icon],
+    ['BC', 'gradient', 'rounded', '✦']);
+  assert.equal(site.brandMark.colors.primary, site.theme.primary);
+  assert.equal(site.brandMark.colors.accent, site.theme.accent);
+  assert.match(site.brandMark.colors.foreground, /^#[0-9a-f]{6}$/);
+  assert.equal(site.brandMark.logoUrl, '');
+  assert.equal(site.logoUrl, '');
+  assert.ok(site.brandMark.favicon.startsWith('data:image/svg+xml,'));
+  const svg = decodeFavicon(site.brandMark);
+  assert.match(svg, /<svg[^>]+viewBox="0 0 64 64"/);
+  assert.ok(svg.includes('>BC</text>'), 'favicon carries the initials');
+  assert.ok(svg.includes(site.theme.primary) && svg.includes('linearGradient'));
+  assert.ok(svg.includes('✦'), 'favicon carries the icon');
+
+  // Type-appropriate defaults differ, and single-word brands get one initial.
+  const portfolio = generateSite('A portfolio website for Ada Lens, a photographer');
+  assert.deepEqual(
+    [portfolio.brandMark.initials, portfolio.brandMark.style, portfolio.brandMark.shape],
+    ['AL', 'outline', 'square']);
+  assert.match(decodeFavicon(portfolio.brandMark), /stroke="#[0-9a-f]{6}"/);
+  const saas = generateSite('A SaaS platform called Loopwork for team automation');
+  assert.equal(saas.brandMark.initials, 'L');
+  // Deterministic: regenerating yields the identical mark (favicon included).
+  assert.deepEqual(bloom().brandMark, site.brandMark);
+});
+
+test('brandMark: opts override is honoured and sanitised; logoUrl replaces the mark', () => {
+  const custom = generateSite('An online store called Kicks selling shoes $50', {
+    brandMark: {
+      initials: 'xyz!', style: 'outline', shape: 'circle', icon: 'star',
+      colors: { primary: '#112233', accent: '#ff8800', foreground: '#fefefe' },
+    },
+  });
+  assert.deepEqual(custom.brandMark, {
+    initials: 'XYZ', style: 'outline', shape: 'circle', icon: '★',
+    colors: { primary: '#112233', accent: '#ff8800', foreground: '#fefefe' },
+    logoUrl: '', favicon: custom.brandMark.favicon,
+  });
+  assert.match(decodeFavicon(custom.brandMark), /<circle[^>]+stroke="#112233"/);
+
+  const logo = 'https://cdn.example.com/kicks-logo.png';
+  const withLogo = generateSite('An online store called Kicks selling shoes $50', { logoUrl: logo });
+  assert.equal(withLogo.brandMark.logoUrl, logo);
+  assert.equal(withLogo.brandMark.favicon, logo, 'custom logo becomes the favicon');
+  assert.equal(withLogo.images.logo, logo);
+  const html = renderSiteHtml(withLogo, 'login', 'https://genesis.example');
+  assert.equal((html.match(/data-brand-mark/g) || []).length, 3, 'nav + footer + login');
+  assert.equal((html.match(new RegExp(`<img src="${logo.replace(/\//g, '\\/')}"`, 'g')) || []).length, 3);
+  assert.ok(html.includes(`<link rel="icon" href="${logo}">`));
+  assert.ok(html.includes(`<meta property="og:image" content="${logo}">`));
+  assert.ok(html.includes('<meta property="og:image:alt" content="Kicks logo">'));
+});
+
+test('brandMark: publicSite derives it for legacy sites and strips hostile values', () => {
+  const site = bloom();
+  const legacy = { ...site }; delete legacy.brandMark; delete legacy.logoUrl;
+  const pub = publicSite(legacy);
+  assert.equal(pub.brandMark.initials, 'BC', 'legacy site without a mark gets one');
+  assert.ok(pub.brandMark.favicon.startsWith('data:image/svg+xml,'));
+  assert.ok(Object.isFrozen(pub.brandMark) && Object.isFrozen(pub.brandMark.colors));
+
+  const hostile = publicSite({
+    ...site,
+    brandMark: {
+      initials: '<script>alert(1)</script>', style: 'evil', shape: 'url(x)',
+      icon: '<svg onload=alert(2)>',
+      colors: { primary: 'red;}</style><script>alert(3)</script>', accent: 'url(evil)' },
+      logoUrl: 'javascript:alert(4)',
+    },
+  });
+  assert.equal(hostile.brandMark.initials, 'SCR');
+  assert.equal(hostile.brandMark.style, 'gradient', 'unknown style falls back to type default');
+  assert.equal(hostile.brandMark.shape, 'rounded');
+  assert.equal(hostile.brandMark.icon, '');
+  assert.match(hostile.brandMark.colors.primary, /^#[0-9a-f]{6}$/);
+  assert.match(hostile.brandMark.colors.accent, /^#[0-9a-f]{6}$/);
+  assert.equal(hostile.brandMark.logoUrl, '', 'javascript: logo is dropped');
+  const html = renderSiteHtml(hostile, 'home', 'https://genesis.example');
+  assert.ok(!html.includes('javascript:') && !html.includes('<svg onload'));
+
+  // Uploaded raster logo (editor FileReader data URI) survives publicSite,
+  // becomes the favicon, but never the og:image (scrapers need a real URL).
+  const upload = 'data:image/png;base64,iVBORw0KGgo=';
+  const uploaded = publicSite({ ...site, brandMark: { ...site.brandMark, logoUrl: upload } });
+  assert.equal(uploaded.brandMark.logoUrl, upload);
+  assert.equal(uploaded.brandMark.favicon, upload);
+  const upHtml = renderSiteHtml(uploaded, 'home', 'https://genesis.example');
+  assert.ok(upHtml.includes(`<img src="${upload}"`));
+  assert.match(upHtml, /<meta property="og:image" content="https:\/\/images\.unsplash\.com\//);
+  // SVG uploads are not accepted as data URIs.
+  assert.equal(publicSite({ ...site, logoUrl: 'data:image/svg+xml;base64,PHN2Zz4=' })
+    .brandMark.logoUrl, '');
+});
+
+test('renderSiteHtml: brand mark in nav/footer/login, favicon + og/twitter meta', () => {
+  const site = bloom();
+  const home = renderSiteHtml(site, 'home', 'https://genesis.example');
+  assert.equal((home.match(/data-brand-mark/g) || []).length, 2, 'nav + footer');
+  assert.ok(home.includes('class="brand-mark brand-mark-rounded brand-mark-gradient"'));
+  assert.ok(home.includes('<span class="brand-mark-text">BC</span>'));
+  assert.ok(home.includes('<span class="brand-mark-icon">✦</span>'));
+  assert.ok(home.includes(`--brand-primary:${site.brandMark.colors.primary}`));
+  assert.ok(home.includes(`<link rel="icon" href="${site.brandMark.favicon}" type="image/svg+xml">`));
+  assert.ok(home.includes(`<link rel="apple-touch-icon" href="${site.brandMark.favicon}">`));
+  assert.ok(home.includes('<meta property="og:site_name" content="Bloom &amp; Co">'));
+  assert.ok(home.includes(`<meta name="theme-color" content="${site.brandMark.colors.primary}">`));
+  assert.match(home, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.match(home, /<meta name="twitter:image" content="https:\/\/images\.unsplash\.com\//);
+
+  const login = renderSiteHtml(site, 'login', 'https://genesis.example');
+  assert.equal((login.match(/data-brand-mark/g) || []).length, 3, 'nav + footer + login form');
+  assert.match(login, /<div class="login-brand"><span class="brand-mark [^"]*brand-mark-large"/);
+});
+
+test('editor: brand-mark controls with logo URL + upload exist in public/app.js', () => {
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  for (const id of ['bmPreview', 'bmInitials', 'bmStyle', 'bmShape', 'bmIcon',
+    'bmPrimary', 'bmAccent', 'bmForeground', 'bmLogoUrl', 'bmLogoUpload', 'bmLogoRemove']) {
+    assert.ok(appJs.includes(id), `editor has #${id}`);
+  }
+  assert.match(appJs, /accept="image\/png,image\/jpeg,image\/webp,image\/gif"/);
+  assert.match(appJs, /readAsDataURL\(f\)/, 'logo upload uses the FileReader pattern');
+  assert.match(appJs, /st\.brandMark=readBrandMark\(\)/, 'save persists the brand mark');
 });

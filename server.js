@@ -14,7 +14,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { generateApp, evolveApp, undoApp, actOnApp, extractMemory, searchRecords, metrics, PRICING } = require('./src/genesis');
 const providers = require('./src/providers');
-const { configStatus } = require('./src/config');
+const { configStatus, providerSetup, readinessSummary } = require('./src/config');
 const publish = require('./src/publish');
 const site = require('./src/site');
 const payments = require('./src/payments');
@@ -69,11 +69,18 @@ function decorate(req, app){
   return { ...app, slug, publicUrl:`${baseUrl(req)}/a/${slug}`, visibility: app.shared ? 'public' : 'private' };
 }
 function decorateAll(req, apps){ return (apps||[]).map(a=>decorate(req,a)); }
+function providerReadiness(){
+  const status=configStatus(); const pay=payments.paymentStatus();
+  return { providers:status, payments:pay, paymentModes:payments.paymentMode(),
+    providerSetup:providerSetup(), readiness:readinessSummary(status,pay) };
+}
 function publicState(req, s, key){
-  const lib=library(s,key); const status=configStatus();
+  const lib=library(s,key); const status=configStatus(); const ready=providerReadiness();
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false} : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
     memory:extractMemory(lib.apps), pricing:PRICING, connectors:status, providers:status,
+    payments:ready.payments, paymentModes:ready.paymentModes,
+    providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
       note:'WorkOS SSO/magic-link when WORKOS_API_KEY + WORKOS_CLIENT_ID (or connector) are set. No password is ever asked or stored.'} };
 }
@@ -96,12 +103,47 @@ const server = http.createServer(async (req,res)=>{
       if(hit && /^\/(?:[a-z0-9-]+)?\/?$/i.test(url.pathname))
         return html(res,200,hit.app.site?site.renderSiteHtml(hit.app,url.pathname.replace(/\//g,'')||'home',baseUrl(req)):publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
-    if(url.pathname==='/api/health') return json(res,200,{ok:true,service:'genesis',mode:'live',
-      providers:configStatus(),publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-      hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:payments.paymentStatus()});
-    if(url.pathname==='/api/config/status'&&req.method==='GET')
-      return json(res,200,{providers:configStatus(),publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET']});
+    if(url.pathname==='/api/health'){ const ready=providerReadiness();
+      return json(res,200,{ok:true,service:'genesis',mode:'live',
+        providers:ready.providers,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
+        hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,
+        paymentModes:ready.paymentModes,readiness:ready.readiness}); }
+    if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
+      return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET']}); }
+    if(url.pathname==='/api/providers/test'&&req.method==='POST'){
+      // Safe configuration test: reads env presence only. It never calls a
+      // provider, never creates a checkout, and returns booleans, mode
+      // labels and missing env-var names — no secret values, ever.
+      const body=await readBody(req).catch(()=>({}));
+      const ready=providerReadiness();
+      const amountMinor=Number.isSafeInteger(body.amountMinor)&&body.amountMinor>0
+        ? Math.min(body.amountMinor,100000000) : 10000;
+      const checks=ready.providerSetup.map(g=>{
+        const shape=g.id==='stripe'||g.id==='paystack' ? ready.payments[g.id] : ready.providers[g.id];
+        const configured=Boolean(shape&&shape.configured);
+        return { id:g.id,label:g.label,configured,ok:configured,
+          mode:(g.id==='stripe'||g.id==='paystack') ? ready.paymentModes[g.id].mode
+            : (shape&&shape.mode)||'fallback',
+          modeLabel:(g.id==='stripe'||g.id==='paystack') ? ready.paymentModes[g.id].label : null,
+          testMode:(g.id==='stripe'||g.id==='paystack') ? ready.paymentModes[g.id].testMode : false,
+          requiredEnv:g.requiredEnv,
+          note:configured?'Configured (presence checked only — provider not contacted)'
+            :'Not configured — '+g.fallback };
+      });
+      const checkoutDryRun={
+        stripe:payments.previewCheckout({provider:'stripe',amountMinor,currency:'USD',
+          email:'test@example.com',productName:'GENESIS configuration test',
+          connectedAccountId:'dry-run',successUrl:baseUrl(req)+'/app',cancelUrl:baseUrl(req)+'/app'}),
+        paystack:payments.previewCheckout({provider:'paystack',amountMinor,currency:'NGN',
+          email:'test@example.com',productName:'GENESIS configuration test',
+          paystackSubaccount:'dry-run',successUrl:baseUrl(req)+'/app',cancelUrl:baseUrl(req)+'/app'}),
+      };
+      return json(res,200,{ok:true,dryRun:true,externalCalls:false,
+        note:'Configuration test only: no provider was contacted and no checkout or charge was created. Checkout dry-runs check platform keys/commission only — each seller destination account is set per app.',
+        readiness:ready.readiness,checks,checkoutDryRun,
+        payments:ready.payments,paymentModes:ready.paymentModes});
+    }
     if(url.pathname==='/api/state'&&req.method==='GET') return json(res,200,publicState(req,s0,userKey(req)));
     if(url.pathname==='/api/auth/signin'&&req.method==='POST'){
       const body=await readBody(req);

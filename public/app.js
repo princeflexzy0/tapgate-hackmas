@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const ic=(n,c='')=>`<svg class="icon ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let apps=[],active=null,memory=null,pricing=[],query='',editingId=null;
+let providerState=null;
 let user=JSON.parse(localStorage.getItem('genesisUser')||'null');
 const EXAMPLES=[
  'An ecommerce website for my fashion store with shop, product pages, pricing, login, privacy, contact and my phone number',
@@ -352,6 +353,117 @@ function renderMemory(){
     +group('Categories',memory.categories)+group('Places',memory.places);
 }
 
+/* ---------- Provider status / setup panel (booleans + labels only) ---------- */
+const FALLBACK_SETUP=[
+ {id:'llm',label:'AI model (LLM)',purpose:'Designs app structure from your description',requiredEnv:['OPENAI_API_KEY','GEMINI_API_KEY','ANTHROPIC_API_KEY'],requiredNote:'Any one of these',optionalEnv:['GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL'],fallback:'Deterministic builder'},
+ {id:'deepgram',label:'Deepgram voice',purpose:'Transcribes spoken app descriptions',requiredEnv:['DEEPGRAM_API_KEY'],optionalEnv:[],fallback:'Browser speech recognition'},
+ {id:'pinecone',label:'Pinecone memory',purpose:'Finds similar past apps for context',requiredEnv:['PINECONE_API_KEY','PINECONE_HOST'],optionalEnv:['PINECONE_INDEX'],fallback:'Local cross-app memory only'},
+ {id:'box',label:'Box archive',purpose:'Archives a copy of each generated app',requiredEnv:['BOX_ACCESS_TOKEN'],optionalEnv:['BOX_FOLDER_ID'],fallback:'Workspace store only'},
+ {id:'workos',label:'WorkOS sign-in',purpose:'SSO and magic-link sign-in, no passwords',requiredEnv:['WORKOS_API_KEY','WORKOS_CLIENT_ID'],optionalEnv:['WORKOS_REDIRECT_URI'],fallback:'Guest workspace — sign-in not verified'},
+ {id:'stripe',label:'Stripe Connect',purpose:'Global customer checkout to the seller account',requiredEnv:['STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','GENESIS_COMMISSION_BPS'],optionalEnv:[],fallback:'Checkout shows setup required'},
+ {id:'paystack',label:'Paystack',purpose:'Nigeria/Africa checkout to the seller subaccount',requiredEnv:['PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS'],optionalEnv:[],fallback:'Checkout shows setup required'}];
+function providerShape(id){
+  if(!providerState) return null;
+  return (id==='stripe'||id==='paystack')
+    ? (providerState.payments||{})[id]
+    : (providerState.providers||{})[id];
+}
+function paymentModeFor(id){
+  return (providerState&&providerState.paymentModes&&providerState.paymentModes[id])
+    || {mode:'unconfigured',testMode:false,label:'Not configured'};
+}
+function modeBadge(id){
+  if(id!=='stripe'&&id!=='paystack') return '';
+  const m=paymentModeFor(id);
+  const cls=m.mode==='test'?'is-test':m.mode==='live'?'is-live':m.mode==='unknown'?'is-unknown':'is-off';
+  return `<span class="mode-badge ${cls}">${esc(m.label)}</span>`;
+}
+function providerModeLine(id,shape){
+  if(!shape) return 'Status unavailable';
+  if(id==='llm') return shape.configured
+    ? `${esc(shape.provider||'llm')}${shape.model?' · '+esc(shape.model):''} · ${esc(shape.mode||'api')}`
+    : 'Deterministic fallback';
+  if(id==='stripe'||id==='paystack') return shape.configured?'Platform keys configured':'Platform keys missing';
+  return shape.configured?`Via ${esc(shape.mode||'api')}`:'Fallback active';
+}
+function renderProviders(){
+  const grid=$('providersGrid'); if(!grid) return;
+  const guide=(providerState&&providerState.providerSetup&&providerState.providerSetup.length)
+    ? providerState.providerSetup : FALLBACK_SETUP;
+  let ready=0;
+  grid.innerHTML=guide.map(g=>{
+    const shape=providerShape(g.id);
+    const configured=Boolean(shape&&shape.configured);
+    if(configured) ready++;
+    return `<article class="provider-card${configured?' is-ready':''}">
+      <div class="provider-head"><h3>${esc(g.label)}</h3>
+        <span class="provider-badge ${configured?'is-ready':'is-fallback'}"><i></i>${configured?'Configured':'Fallback'}</span></div>
+      <p class="provider-purpose">${esc(g.purpose||'')}</p>
+      <p class="provider-mode">${providerModeLine(g.id,shape)} ${modeBadge(g.id)}</p>
+      ${configured?'':`<p class="provider-fallback">Until set up: ${esc(g.fallback||'labelled fallback')}.</p>`}
+      <div class="provider-env"><span>${configured?'Set in deployment':'Set in deployment secret store'}${g.requiredNote?' · '+esc(g.requiredNote):''}</span>
+        <div>${(g.requiredEnv||[]).map(n=>`<code>${esc(n)}</code>`).join('')}
+        ${(g.optionalEnv||[]).map(n=>`<code class="optional" title="Optional">${esc(n)}</code>`).join('')}</div>
+      </div>
+    </article>`;
+  }).join('');
+  const total=guide.length;
+  const summary=$('providersSummary');
+  summary.className='publish-status'+(ready===total?' is-public':'');
+  summary.innerHTML=`<i></i>${ready} of ${total} configured`;
+  const nav=$('navProviderCount');
+  if(nav){ nav.textContent=ready+'/'+total; nav.hidden=false; }
+  const pill=$('syncPillText');
+  if(pill) pill.textContent=ready===total?'All providers ready':`${ready}/${total} providers · fallback on`;
+  const workos=$('workosLine');
+  if(workos){ const w=providerShape('workos');
+    workos.textContent=w&&w.configured
+      ? 'Secured by WorkOS · SSO & magic link · No password required'
+      : 'WorkOS not configured yet · guest workspace · No password required'; }
+  const payLine=$('payModeLine');
+  if(payLine){ const st=paymentModeFor('stripe'), ps=paymentModeFor('paystack');
+    payLine.textContent=`Stripe: ${st.label}. Paystack: ${ps.label}.`; }
+}
+function setProviderState(d){
+  if(!d) return;
+  providerState={providers:d.providers||d.connectors||(providerState&&providerState.providers),
+    payments:d.payments||(providerState&&providerState.payments),
+    paymentModes:d.paymentModes||(providerState&&providerState.paymentModes),
+    providerSetup:d.providerSetup||(providerState&&providerState.providerSetup),
+    readiness:d.readiness||(providerState&&providerState.readiness)};
+  renderProviders();
+}
+async function refreshProviders(){
+  const btn=$('providersRefresh'); if(btn) btn.disabled=true;
+  try{ setProviderState(await api('/api/config/status'));
+    $('providersNote').textContent='Status refreshed. Only configured / not-configured is shown — never secret values.';
+    if(active&&typeof renderPayments==='function') renderPayments(active);
+  }catch(e){ $('providersNote').textContent=e.message; }
+  finally{ if(btn) btn.disabled=false; }
+}
+async function runProviderTest(){
+  const btn=$('providersTest'); btn.disabled=true; btn.textContent='Testing…';
+  $('providersNote').textContent='Running configuration test (no provider is contacted)…';
+  try{
+    const d=await api('/api/providers/test',{});
+    setProviderState(d);
+    const dry=d.checkoutDryRun||{};
+    const dryLine=(name,r)=>r?`<li><b>${name} checkout dry-run:</b> ${esc(r.label)}`
+      +(r.commissionMinor!==null&&r.commissionMinor!==undefined
+        ? ` Commission on ${(r.amountMinor/100).toLocaleString()} ${esc(r.currency)} would be ${(r.commissionMinor/100).toLocaleString()} ${esc(r.currency)}.`:'')
+      +'</li>':'';
+    $('providersTestResult').innerHTML=`<div class="provider-test">
+      <p><b>${esc((d.readiness&&d.readiness.label)||'Configuration test complete')}.</b> ${esc(d.note||'')}</p>
+      <ul>${(d.checks||[]).map(c=>`<li class="${c.configured?'ok':'warn'}">${ic(c.configured?'check-circle':'bell','sm')}<span><b>${esc(c.label)}:</b> ${esc(c.note)}${c.modeLabel?' · '+esc(c.modeLabel):''}</span></li>`).join('')}
+      ${dryLine('Stripe',dry.stripe)}${dryLine('Paystack',dry.paystack)}</ul></div>`;
+    $('providersNote').textContent='Test complete — configuration only, nothing was charged or sent.';
+  }catch(e){ $('providersNote').textContent=e.message; }
+  finally{ btn.disabled=false; btn.textContent='Run configuration test'; }
+}
+if($('providersRefresh')) $('providersRefresh').onclick=refreshProviders;
+if($('providersTest')) $('providersTest').onclick=runProviderTest;
+renderProviders();
+
 function renderDashboard(){
   const records=apps.reduce((n,a)=>n+(a.records||[]).length,0);
   const approvals=apps.flatMap(a=>(a.pendingActions||[]).filter(p=>p.status==='awaiting_approval').map(p=>({...p,appTitle:a.title})));
@@ -474,6 +586,7 @@ $('authSubmit').onclick=async()=>{
     $('status').textContent=`Welcome back, ${user.name}. Your private workspace is ready.`;
   }catch(e){ $('authNote').textContent=e.message; } };
 function applyState(d){
+  setProviderState(d);
   apps=d.genesis.apps||[]; memory=d.memory; pricing=d.pricing||pricing;
   const a=apps.find(x=>x.id===d.genesis.activeId)||apps[0];
   if(a) renderApp(a); else { $('stage').hidden=true; active=null; renderLibrary(); renderMemory(); }
@@ -486,7 +599,7 @@ function setNav(id){document.querySelectorAll('[data-nav]').forEach(a=>a.classLi
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',()=>setNav(a.dataset.nav)));
 const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.target.hidden&&window.scrollY>240)setNav(e.target.id);});},
   {rootMargin:'-20% 0px -65% 0px'});
-['library','stage','publishPanel','memoryCard','approvalsAnchor'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
+['library','stage','publishPanel','memoryCard','approvalsAnchor','providersPanel'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
 (async()=>{ try{ await loadState(); }catch(e){ $('status').textContent=e.message; } })();
@@ -506,6 +619,41 @@ async function saveSite(change){
     apps=d.apps; active=d.app; $('siteNote').textContent='Saved ✓ '+change; renderLibrary();
   }catch(e){ $('siteNote').textContent=e.message; }
 }
+/* Brand mark (auto logo): mirrors src/site.js normaliseBrandMark defaults. */
+const BM_STYLES=[['gradient','Gradient'],['solid','Solid'],['outline','Outline'],['soft','Soft']];
+const BM_SHAPES=[['rounded','Rounded'],['circle','Circle'],['square','Square'],['pill','Pill'],['diamond','Diamond']];
+const BM_ICONS=[['','No icon'],['✦','Sparkle ✦'],['◆','Diamond ◆'],['●','Dot ●'],['▲','Triangle ▲'],['✿','Flower ✿'],['⚡','Bolt ⚡'],['★','Star ★'],['♥','Heart ♥']];
+const bmColour=(v,f)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:f;
+function brandMarkOf(st,app){
+  const bm=st.brandMark&&typeof st.brandMark==='object'?st.brandMark:{};
+  const colors=bm.colors||bm.colours||{};
+  const words=String(st.brand||app.title||'S').split(/[^A-Za-z0-9&]+/)
+    .filter(w=>w&&!['and','the','of','for','&'].includes(w.toLowerCase()));
+  return {
+    initials:String(bm.initials||words.slice(0,2).map(w=>w[0]).join('')||'S')
+      .replace(/[^A-Za-z0-9&]/g,'').slice(0,3).toUpperCase()||'S',
+    style:BM_STYLES.some(([v])=>v===bm.style)?bm.style:'gradient',
+    shape:BM_SHAPES.some(([v])=>v===bm.shape)?bm.shape:'rounded',
+    icon:bm.icon===undefined?'✦':(BM_ICONS.some(([v])=>v===bm.icon)?bm.icon:''),
+    colors:{
+      primary:bmColour(colors.primary||bm.primary,bmColour(st.theme.primary,bmColour(st.theme.accent,app.accent||'#4f46e5'))),
+      accent:bmColour(colors.accent||bm.accent,bmColour(st.theme.accent,'#db2777')),
+      foreground:bmColour(colors.foreground||colors.text||bm.foreground,'#ffffff')},
+    logoUrl:bm.logoUrl||bm.imageUrl||st.logoUrl||''};
+}
+function brandMarkPreview(bm){
+  const c=bm.colors;
+  const bg=bm.logoUrl?'#fff':bm.style==='gradient'?`linear-gradient(135deg,${c.primary},${c.accent})`
+    :bm.style==='solid'?c.primary:bm.style==='soft'?`color-mix(in srgb,${c.primary} 14%,#fff)`:'transparent';
+  const fg=(bm.style==='outline'||bm.style==='soft')?c.primary:c.foreground;
+  const radius={rounded:'13px',circle:'50%',square:'6px',pill:'999px',diamond:'10px'}[bm.shape]||'13px';
+  const diamond=bm.shape==='diamond';
+  const inner=bm.logoUrl
+    ?`<img src="${esc(bm.logoUrl)}" alt="" style="width:100%;height:100%;object-fit:contain">`
+    :`<span style="display:block;${diamond?'transform:rotate(-45deg);':''}font-size:${bm.initials.length>=3?15:bm.initials.length===2?19:24}px">${esc(bm.initials)}</span>`
+      +(bm.icon?`<span style="position:absolute;top:-7px;right:-7px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:${c.accent};color:#fff;font-size:10px;border:2px solid #fff;${diamond?'transform:rotate(-45deg);':''}">${esc(bm.icon)}</span>`:'');
+  return `<span aria-hidden="true" style="position:relative;width:${bm.shape==='pill'?'auto':'48px'};min-width:48px;height:48px;padding:${bm.shape==='pill'?'0 14px':bm.logoUrl?'4px':'0'};box-sizing:border-box;border-radius:${radius};display:grid;place-items:center;background:${bg};color:${fg};border:${bm.style==='outline'&&!bm.logoUrl?`2px solid ${c.primary}`:bm.logoUrl?'1px solid #e5e7eb':'0'};font-weight:800;line-height:1;${diamond?'transform:rotate(45deg) scale(.84);':''}${bm.logoUrl?'overflow:hidden;':''}">${inner}</span>`;
+}
 function renderSiteEditor(app){
   const panel=$('siteEditor'); if(!panel) return;
   if(!app.site){ panel.hidden=true; $('paymentsPanel').hidden=true; return; }
@@ -514,17 +662,66 @@ function renderSiteEditor(app){
   if(!st.pages.some(p=>(p.slug||p.id)===currentPage)) currentPage=(st.pages[0]&&(st.pages[0].slug||st.pages[0].id))||'home';
   $('previewSite').href=isPublic(app)?publicUrlFor(app):'#';
   $('previewSite').textContent=isPublic(app)?'Preview live site':'Publish below to preview live';
+  const bm=brandMarkOf(st,app); st.brandMark=bm;
+  const bmSelect=(id,options,value)=>`<select id="${id}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px;background:#fff">${options.map(([v,label])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
+  const bmInput='padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px';
   $('themeRow').innerHTML=`
-    <label>Brand name<br><input id="brandName" value="${esc(st.brand||app.title)}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px"></label>
-    <label>Phone<br><input id="brandPhone" value="${esc(st.phone||'')}" placeholder="+234…" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px"></label>
-    <label>Main colour<br><input type="color" id="themeAccent" value="${esc(st.theme.accent||app.accent||'#5e6ad2')}"></label>
-    <label>Background<br><input type="color" id="themeBg" value="${esc(st.theme.bg||st.theme.background||'#ffffff')}"></label>
-    <label>Text colour<br><input type="color" id="themeInk" value="${esc(st.theme.ink||st.theme.text||'#111827')}"></label>
+    <label>Brand name<br><input id="brandName" value="${esc(st.brand||app.title)}" style="${bmInput}"></label>
+    <label>Phone<br><input id="brandPhone" value="${esc(st.phone||'')}" placeholder="+234…" style="${bmInput}"></label>
+    <label>Main colour<br><input type="color" id="themeAccent" value="${esc(bmColour(st.theme.accent,app.accent||'#5e6ad2'))}"></label>
+    <label>Background<br><input type="color" id="themeBg" value="${esc(bmColour(st.theme.bg||st.theme.background,'#ffffff'))}"></label>
+    <label>Text colour<br><input type="color" id="themeInk" value="${esc(bmColour(st.theme.ink||st.theme.text,'#111827'))}"></label>
     <button class="primary small" id="saveTheme">Save brand & colours</button>
-    <button class="ghost small" id="addPage">+ Add page</button>`;
+    <button class="ghost small" id="addPage">+ Add page</button>
+    <div style="flex-basis:100%;border:1px solid #e5e7eb;border-radius:14px;padding:14px;background:#fff">
+      <div class="row wrap" style="align-items:center;gap:14px">
+        <span id="bmPreview">${brandMarkPreview(bm)}</span>
+        <div><b>Logo / brand mark</b>
+        <div class="hint" style="margin:0">Auto-made from your brand. It shows in the nav, footer and login, and becomes your favicon. Edit it, or use your own logo image.</div></div>
+      </div>
+      <div class="row wrap" style="margin-top:12px;align-items:end">
+        <label>Initials<br><input id="bmInitials" maxlength="3" value="${esc(bm.initials)}" style="${bmInput};width:80px;text-transform:uppercase"></label>
+        <label>Style<br>${bmSelect('bmStyle',BM_STYLES,bm.style)}</label>
+        <label>Shape<br>${bmSelect('bmShape',BM_SHAPES,bm.shape)}</label>
+        <label>Icon<br>${bmSelect('bmIcon',BM_ICONS,bm.icon)}</label>
+        <label>Mark colour<br><input type="color" id="bmPrimary" value="${esc(bm.colors.primary)}"></label>
+        <label>Accent colour<br><input type="color" id="bmAccent" value="${esc(bm.colors.accent)}"></label>
+        <label>Initials colour<br><input type="color" id="bmForeground" value="${esc(bm.colors.foreground)}"></label>
+      </div>
+      <div class="row wrap" style="margin-top:12px;align-items:end">
+        <label style="flex:1;min-width:220px">Logo image URL (optional — replaces initials)<br>
+          <input id="bmLogoUrl" placeholder="https://…/logo.png" value="${esc(bm.logoUrl.startsWith('data:')?'':bm.logoUrl)}" style="${bmInput};width:100%;box-sizing:border-box"></label>
+        <label>Upload logo<br><input type="file" id="bmLogoUpload" accept="image/png,image/jpeg,image/webp,image/gif" style="font-size:14px"></label>
+        ${bm.logoUrl?'<button class="ghost small" id="bmLogoRemove" type="button">Remove logo image</button>':''}
+      </div>
+      ${bm.logoUrl.startsWith('data:')?'<p class="hint">Your uploaded logo image is in use. Paste a URL and Save to replace it, or remove it to go back to initials.</p>':''}
+    </div>`;
+  const readBrandMark=logoOverride=>{
+    const url=$('bmLogoUrl').value.trim();
+    return {initials:$('bmInitials').value.replace(/[^A-Za-z0-9&]/g,'').slice(0,3).toUpperCase()||bm.initials,
+      style:$('bmStyle').value,shape:$('bmShape').value,icon:$('bmIcon').value,
+      colors:{primary:$('bmPrimary').value,accent:$('bmAccent').value,foreground:$('bmForeground').value},
+      logoUrl:logoOverride!==undefined?logoOverride:(url||(bm.logoUrl.startsWith('data:')?bm.logoUrl:''))};
+  };
+  const refreshBmPreview=()=>{ $('bmPreview').innerHTML=brandMarkPreview(readBrandMark()); };
+  ['bmInitials','bmStyle','bmShape','bmIcon','bmPrimary','bmAccent','bmForeground','bmLogoUrl']
+    .forEach(id=>{ $(id).addEventListener('input',refreshBmPreview); $(id).addEventListener('change',refreshBmPreview); });
+  $('bmLogoUpload').onchange=()=>{
+    const f=$('bmLogoUpload').files[0]; if(!f)return;
+    if(!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)){ $('siteNote').textContent='Logo must be a PNG, JPG, WebP or GIF image.'; return; }
+    if(f.size>1500000){ $('siteNote').textContent='That logo is too large — please use an image under 1.5 MB.'; return; }
+    const r=new FileReader();
+    r.onload=()=>{ st.brandMark=readBrandMark(r.result); st.logoUrl=r.result;
+      saveSite('Logo uploaded').then(()=>renderSiteEditor(active)); };
+    r.readAsDataURL(f); };
+  if($('bmLogoRemove')) $('bmLogoRemove').onclick=()=>{
+    st.brandMark=readBrandMark(''); st.logoUrl='';
+    saveSite('Logo image removed — back to initials').then(()=>renderSiteEditor(active)); };
   $('saveTheme').onclick=()=>{ st.brand=$('brandName').value; st.phone=$('brandPhone').value;
     st.theme.accent=$('themeAccent').value; st.theme.bg=$('themeBg').value; st.theme.background=$('themeBg').value;
-    st.theme.ink=$('themeInk').value; st.theme.text=$('themeInk').value; app.accent=st.theme.accent; saveSite('Brand & colours updated'); };
+    st.theme.ink=$('themeInk').value; st.theme.text=$('themeInk').value; app.accent=st.theme.accent;
+    st.brandMark=readBrandMark(); st.logoUrl=st.brandMark.logoUrl;
+    saveSite('Brand, colours & logo updated'); };
   $('addPage').onclick=()=>{ const name=prompt('New page name'); if(!name)return;
     const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-');
     st.pages.push({id:slug,slug,title:name,nav:name,sections:[{id:'s'+Date.now(),type:'text',heading:name,body:'Write something great here.',image:IMAGE_CHOICES[0]}]});
@@ -574,17 +771,19 @@ function renderSiteEditor(app){
 function renderPayments(app){
   const pay=app.payments||(app.payments={provider:'paystack',currency:'NGN'});
   $('payGrid').innerHTML=`
-   <div class="pay-card"><h3>Paystack <span class="setup-badge">Nigeria / Africa</span></h3>
+   <div class="pay-card"><h3>Paystack <span class="setup-badge">Nigeria / Africa</span> ${modeBadge('paystack')}</h3>
+    <p class="hint">${providerShape('paystack')&&providerShape('paystack').configured?'Platform Paystack keys are configured.':'Platform Paystack keys are not configured yet — checkout will show setup required until PAYSTACK_SECRET_KEY and GENESIS_COMMISSION_BPS are set in the deployment.'}</p>
     <p class="hint">Your Paystack subaccount receives the money. GENESIS commission is taken automatically per sale (transaction charge).</p>
     <label>Subaccount code</label><input id="paySub" placeholder="ACCT_xxxxxxxx" value="${esc(pay.paystackSubaccount||'')}">
     <label>Currency</label><select id="payCur"><option ${pay.currency==='NGN'?'selected':''}>NGN</option><option ${pay.currency==='USD'?'selected':''}>USD</option><option ${pay.currency==='GHS'?'selected':''}>GHS</option><option ${pay.currency==='KES'?'selected':''}>KES</option></select>
     <button class="primary small" id="savePaystack" style="margin-top:10px">Use Paystack</button></div>
-   <div class="pay-card"><h3>Stripe Connect <span class="setup-badge">Global</span></h3>
+   <div class="pay-card"><h3>Stripe Connect <span class="setup-badge">Global</span> ${modeBadge('stripe')}</h3>
+    <p class="hint">${providerShape('stripe')&&providerShape('stripe').configured?'Platform Stripe keys are configured.':'Platform Stripe keys are not configured yet — checkout will show setup required until STRIPE_SECRET_KEY, STRIPE_CONNECT_CLIENT_ID and GENESIS_COMMISSION_BPS are set in the deployment.'}</p>
     <p class="hint">Your connected Stripe account receives the money. GENESIS commission is the application fee on each checkout.</p>
     <label>Connected account ID</label><input id="payStripe" placeholder="acct_xxxxxxxx" value="${esc(pay.connectedAccountId||'')}">
     <button class="primary small" id="saveStripe" style="margin-top:10px">Use Stripe</button></div>`;
   $('savePaystack').onclick=()=>{ pay.provider='paystack'; pay.paystackSubaccount=$('paySub').value.trim(); pay.currency=$('payCur').value;
-    saveSite('Paystack connected').then(()=>$('payNote').textContent='Paystack saved. Checkout on your site now routes money to your subaccount (platform Paystack key must be set by GENESIS admin).'); };
+    saveSite('Paystack connected').then(()=>$('payNote').textContent='Paystack saved. '+paymentModeFor('paystack').label+'. '+(providerShape('paystack')&&providerShape('paystack').configured?'Checkout routes money to your subaccount.':'Platform key still missing — checkout shows setup required until it is set.')); };
   $('saveStripe').onclick=()=>{ pay.provider='stripe'; pay.connectedAccountId=$('payStripe').value.trim(); pay.currency='USD';
-    saveSite('Stripe connected').then(()=>$('payNote').textContent='Stripe saved. Checkout routes money to your connected account (platform Stripe key must be set by GENESIS admin).'); };
+    saveSite('Stripe connected').then(()=>$('payNote').textContent='Stripe saved. '+paymentModeFor('stripe').label+'. '+(providerShape('stripe')&&providerShape('stripe').configured?'Checkout routes money to your connected account.':'Platform keys still missing — checkout shows setup required until they are set.')); };
 }

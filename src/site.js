@@ -21,6 +21,13 @@
  * rendered or shared: prompts, history and unknown/secret fields never
  * cross it, colours must be hex, images must be images.unsplash.com, and
  * every string is cleaned (rendering additionally HTML-escapes everything).
+ *
+ * Every site also carries an auto-generated, editable brandMark
+ * ({ initials, style, shape, icon, colors:{primary,accent,foreground},
+ * logoUrl, favicon }): derived deterministically from brand/type/theme,
+ * overridable via opts.brandMark (or a logoUrl), rendered in the nav,
+ * footer and login form, and used for the favicon + social meta. A custom
+ * logo may be an https URL or an uploaded raster data URI.
  */
 
 /* --------------------------------------------------------------- utilities */
@@ -138,6 +145,101 @@ function buildTheme(type, colours, prompt, opts) {
     font: 'ui-sans-system, system-ui, -apple-system, "Segoe UI", sans-serif',
     displayFont: 'Georgia, "Times New Roman", serif',
   };
+}
+
+/* --------------------------------------------------------------- brand mark */
+const BRAND_MARK_STYLES = ['gradient', 'solid', 'outline', 'soft'];
+const BRAND_MARK_SHAPES = ['rounded', 'circle', 'square', 'pill', 'diamond'];
+const BRAND_MARK_ICONS = ['', '✦', '◆', '●', '▲', '✿', '⚡', '★', '♥'];
+const BRAND_MARK_ICON_ALIASES = {
+  sparkle: '✦', star: '★', diamond: '◆', circle: '●', dot: '●',
+  triangle: '▲', flower: '✿', bolt: '⚡', lightning: '⚡', heart: '♥', none: '',
+};
+// [style, shape, icon] auto-picked per site type — deterministic, no clock.
+const BRAND_MARK_DEFAULTS = {
+  ecommerce: ['gradient', 'rounded', '✦'], business: ['solid', 'rounded', '◆'],
+  portfolio: ['outline', 'square', '◆'], restaurant: ['soft', 'circle', '✿'],
+  saas: ['gradient', 'rounded', '⚡'], agency: ['solid', 'diamond', '◆'],
+  fitness: ['solid', 'diamond', '▲'], beauty: ['soft', 'circle', '✿'],
+  realestate: ['solid', 'square', '▲'], education: ['gradient', 'circle', '★'],
+  health: ['soft', 'rounded', '♥'], nonprofit: ['soft', 'circle', '♥'],
+  event: ['gradient', 'pill', '✦'], generic: ['gradient', 'rounded', '✦'],
+};
+function deriveInitials(brand) {
+  const stop = new Set(['and', 'the', 'of', 'for', '&']);
+  const words = cleanText(brand, 80).split(/[^A-Za-z0-9&]+/)
+    .filter((w) => w && !stop.has(w.toLowerCase()));
+  if (!words.length) return 'S';
+  return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+}
+function safeLogoUrl(value) {
+  const url = String(value || '').trim();
+  // Uploaded logo (editor FileReader pattern): raster data URIs only, capped.
+  if (url.length <= 2000000
+    && /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/]+={0,2}$/i.test(url)) return url;
+  if (url.length <= 2048 && /^https:\/\/[^\s"'<>\\]+$/i.test(url)) {
+    try { if (new URL(url).hostname) return url; } catch { /* fall through */ }
+  }
+  return '';
+}
+function brandMarkSvg(mark) {
+  const { primary, accent, foreground } = mark.colors;
+  const fill = mark.style === 'gradient' ? 'url(#g)'
+    : mark.style === 'soft' ? mixHex(primary, '#ffffff', 0.82)
+      : mark.style === 'outline' ? 'none' : primary;
+  const stroke = mark.style === 'outline' ? ` stroke="${primary}" stroke-width="4"` : '';
+  const shape = {
+    rounded: `<rect x="2" y="2" width="60" height="60" rx="16" fill="${fill}"${stroke}/>`,
+    circle: `<circle cx="32" cy="32" r="30" fill="${fill}"${stroke}/>`,
+    square: `<rect x="2" y="2" width="60" height="60" rx="6" fill="${fill}"${stroke}/>`,
+    pill: `<rect x="2" y="12" width="60" height="40" rx="20" fill="${fill}"${stroke}/>`,
+    diamond: `<polygon points="32,2 62,32 32,62 2,32" fill="${fill}"${stroke}/>`,
+  }[mark.shape] || '';
+  const textFill = (mark.style === 'outline' || mark.style === 'soft') ? primary : foreground;
+  const fontSize = mark.initials.length >= 3 ? 19 : mark.initials.length === 2 ? 25 : 31;
+  const font = mark.style === 'outline' ? 'Georgia,serif' : 'system-ui,sans-serif';
+  const icon = mark.icon
+    ? `<circle cx="51" cy="13" r="10" fill="${accent}"/><text x="51" y="17" font-size="11" fill="#ffffff" text-anchor="middle">${escapeHtml(mark.icon)}</text>`
+    : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">`
+    + (mark.style === 'gradient'
+      ? `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${primary}"/><stop offset="1" stop-color="${accent}"/></linearGradient></defs>`
+      : '')
+    + shape
+    + `<text x="32" y="${32 + fontSize * 0.36}" font-size="${fontSize}" font-family="${font}" font-weight="700" fill="${textFill}" text-anchor="middle">${escapeHtml(mark.initials)}</text>`
+    + icon + '</svg>';
+}
+const brandMarkFaviconDataUri = (mark) => `data:image/svg+xml,${encodeURIComponent(brandMarkSvg(mark))}`;
+/**
+ * Normalise (or auto-generate) a brandMark. Any partial/hostile input is
+ * whitelisted: unknown style/shape/icon fall back to the type default,
+ * colours must be hex, initials are 1–3 alphanumerics, logoUrl must be
+ * https or an uploaded raster data URI.
+ */
+function normaliseBrandMark(rawInput, ctx = {}) {
+  const raw = typeof rawInput === 'string' ? { initials: rawInput }
+    : (rawInput && typeof rawInput === 'object' ? rawInput : {});
+  const theme = ctx.theme && typeof ctx.theme === 'object' ? ctx.theme : {};
+  const [defStyle, defShape, defIcon] = BRAND_MARK_DEFAULTS[ctx.type] || BRAND_MARK_DEFAULTS.generic;
+  const colours = (raw.colors && typeof raw.colors === 'object' ? raw.colors : null)
+    || (raw.colours && typeof raw.colours === 'object' ? raw.colours : {});
+  const primary = safeColour(colours.primary || raw.primary, safeColour(theme.primary, '#4f46e5'));
+  const accent = safeColour(colours.accent || raw.accent, safeColour(theme.accent, primary));
+  const foreground = safeColour(colours.foreground || colours.text || raw.foreground,
+    luminance(primary) < 0.35 ? '#ffffff' : '#1d1930');
+  const iconRaw = raw.icon === undefined ? defIcon : String(raw.icon);
+  const mark = {
+    initials: String(raw.initials || '').replace(/[^A-Za-z0-9&]/g, '').slice(0, 3).toUpperCase()
+      || deriveInitials(ctx.brand),
+    style: BRAND_MARK_STYLES.includes(raw.style) ? raw.style : defStyle,
+    shape: BRAND_MARK_SHAPES.includes(raw.shape) ? raw.shape : defShape,
+    icon: BRAND_MARK_ICONS.includes(iconRaw) ? iconRaw
+      : (BRAND_MARK_ICON_ALIASES[iconRaw.toLowerCase()] ?? ''),
+    colors: { primary, accent, foreground },
+    logoUrl: safeLogoUrl(raw.logoUrl || raw.imageUrl || raw.logo || raw.image || ctx.logoUrl),
+  };
+  mark.favicon = mark.logoUrl || brandMarkFaviconDataUri(mark);
+  return mark;
 }
 
 /* ------------------------------------------------------------------- images */
@@ -775,6 +877,10 @@ function generateSite(prompt, opts = {}) {
   const location = extractLocation(text, options);
   const colours = extractColours(text, options);
   const theme = buildTheme(type, colours, text, options);
+  const brandMark = normaliseBrandMark(
+    options.brandMark || (options.initials || options.logoUrl || options.logo
+      ? { initials: options.initials, logoUrl: options.logoUrl || options.logo } : null),
+    { brand, theme, type, logoUrl: options.logoUrl || options.logo });
   const priced = extractPricedItems(text);
   const currency = CURRENCIES[options.currency] ? options.currency
     : (priced.items[0] || priced.plans[0] || {}).currency
@@ -800,6 +906,7 @@ function generateSite(prompt, opts = {}) {
     email, phone, location,
     currency, currencySymbol: CURRENCIES[currency] || currency,
     theme, accent: theme.primary,
+    brandMark, logoUrl: brandMark.logoUrl,
     colours: colours.map((c) => c.hex), colors: colours.map((c) => c.hex),
     hero: {
       eyebrow: content.eyebrow, headline: content.headline,
@@ -809,6 +916,7 @@ function generateSite(prompt, opts = {}) {
     },
     images: {
       hero: heroImage,
+      logo: brandMark.logoUrl,
       gallery: [...new Set(products.map((p) => p.image))].slice(0, 6),
     },
     features: content.features,
@@ -869,12 +977,18 @@ function sanitiseSection(raw, pageSlug, ctx) {
  */
 function publicSite(input) {
   if (!input || typeof input !== 'object') throw new TypeError('publicSite needs a site or app object');
-  const raw = input.site && typeof input.site === 'object' ? { ...input.site, slug: input.slug || input.site.slug }
+  const raw = input.site && typeof input.site === 'object'
+    ? {
+      ...input.site, slug: input.slug || input.site.slug,
+      ...(input.brandMark ? { brandMark: input.brandMark } : {}),
+      ...(input.logoUrl ? { logoUrl: input.logoUrl } : {}),
+    }
     : input;
   const base = Array.isArray(raw.pages) && raw.pages.length ? raw
     : generateSite(raw.prompt || raw.title || raw.brand || 'A beautiful website', {
       brand: raw.brand || raw.title, slug: raw.slug, accent: raw.accent,
       email: raw.email, phone: raw.phone,
+      brandMark: raw.brandMark, logoUrl: raw.logoUrl,
     });
   const brand = cleanText(base.brand || base.title || 'Untitled', 80) || 'Untitled';
   const type = TYPE_LABELS[base.type] ? base.type : (TYPE_LABELS[base.kind] ? base.kind : 'generic');
@@ -893,6 +1007,9 @@ function publicSite(input) {
     radius: /^\d{1,3}px$/.test(rawTheme.radius || '') ? rawTheme.radius : '20px',
   };
   theme.gradient = [theme.primary, theme.accent];
+  const brandMark = normaliseBrandMark(base.brandMark, {
+    brand, theme, type, logoUrl: base.logoUrl || (base.images || {}).logo,
+  });
   const ctx = {
     currency, brand, category: 'Collection', seed: brand,
     imageIds: HERO_IMAGES[type] || HERO_IMAGES.generic,
@@ -947,6 +1064,7 @@ function publicSite(input) {
     email, phone, location: cleanText(contactRaw.location || base.location, 80),
     currency, currencySymbol: CURRENCIES[currency] || currency,
     theme, accent: theme.primary,
+    brandMark, logoUrl: brandMark.logoUrl,
     hero: {
       eyebrow: cleanText(heroRaw.eyebrow, 80),
       headline: cleanText(heroRaw.headline || brand, 160),
@@ -963,6 +1081,7 @@ function publicSite(input) {
     },
     images: {
       hero: heroImage,
+      logo: brandMark.logoUrl,
       gallery: [...new Set(products.map((p) => p.image))].slice(0, 6),
     },
     features: cleanList(base.features, ['icon', 'title', 'text'], 8),
@@ -1004,6 +1123,11 @@ function renderSiteHtml(app, pageSlug = 'home', baseUrl = '') {
     `<a href="${escapeHtml(urlFor(item.slug))}"${item.slug === page.slug ? ' aria-current="page" class="active"' : ''}>${escapeHtml(item.label)}</a>`).join('');
   const footerLinks = site.nav.map((item) =>
     `<a href="${escapeHtml(urlFor(item.slug))}">${escapeHtml(item.label)}</a>`).join('');
+  const bm = site.brandMark;
+  const brandMarkHtml = (extra = '') => `<span class="brand-mark brand-mark-${bm.shape} brand-mark-${bm.style}${bm.logoUrl ? ' has-logo' : ''}${extra ? ` ${extra}` : ''}" data-brand-mark data-initials-length="${bm.initials.length}" aria-hidden="true">${bm.logoUrl
+    ? `<img src="${escapeHtml(bm.logoUrl)}" alt="">`
+    : `<span class="brand-mark-text">${escapeHtml(bm.initials)}</span>${bm.icon ? `<span class="brand-mark-icon">${escapeHtml(bm.icon)}</span>` : ''}`}</span>`;
+  const brandLockup = () => `<a class="brand" href="${escapeHtml(urlFor('home'))}">${brandMarkHtml()}<span>${escapeHtml(site.brand)}</span></a>`;
 
   const productCard = (p) => `
         <article class="card product" data-product-card>
@@ -1149,6 +1273,7 @@ function renderSiteHtml(app, pageSlug = 'home', baseUrl = '') {
       case 'form': {
         if (page.slug === 'login') return `<section class="section"><div class="wrap narrow">${head}
       <form class="card form-card" data-demo-form="login" aria-describedby="login-note">
+        <div class="login-brand">${brandMarkHtml('brand-mark-large')}<strong>${escapeHtml(site.brand)}</strong></div>
         <p class="notice" id="login-note"><strong>Demo login — non-functional.</strong>
         Accounts are not connected yet, so this form does not sign you in and nothing you type is sent or stored.
         Please do not enter a real password.</p>
@@ -1210,13 +1335,21 @@ function renderSiteHtml(app, pageSlug = 'home', baseUrl = '') {
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="${escapeHtml(site.brand)}">
 <meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}">
-<meta property="og:image" content="${escapeHtml(site.hero.image)}">
+<meta property="og:image" content="${escapeHtml(/^https:\/\//i.test(bm.logoUrl) ? bm.logoUrl : site.hero.image)}">
+<meta property="og:image:alt" content="${escapeHtml(bm.logoUrl ? `${site.brand} logo` : site.brand)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${escapeHtml(title)}">
+<meta name="twitter:description" content="${escapeHtml(description)}">
+<meta name="twitter:image" content="${escapeHtml(/^https:\/\//i.test(bm.logoUrl) ? bm.logoUrl : site.hero.image)}">
+<meta name="theme-color" content="${escapeHtml(bm.colors.primary)}">
 <link rel="canonical" href="${escapeHtml(urlFor(page.slug))}">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='${encodeURIComponent(t.primary)}'/%3E%3Ctext x='16' y='22' font-size='16' font-family='Georgia,serif' font-weight='bold' fill='white' text-anchor='middle'%3E${escapeHtml(encodeURIComponent(site.brand[0] || 'S'))}%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="${escapeHtml(bm.favicon)}"${bm.logoUrl ? '' : ' type="image/svg+xml"'}>
+<link rel="apple-touch-icon" href="${escapeHtml(bm.favicon)}">
 <style>
-:root{--primary:${t.primary};--accent:${t.accent};--bg:${t.background};--surface:${t.surface};--ink:${t.ink};--muted:${t.muted};--radius:${t.radius};--line:color-mix(in srgb,var(--ink) 12%,transparent);--shadow:0 24px 60px color-mix(in srgb,var(--ink) 14%,transparent)}
+:root{--primary:${t.primary};--accent:${t.accent};--bg:${t.background};--surface:${t.surface};--ink:${t.ink};--muted:${t.muted};--radius:${t.radius};--brand-primary:${bm.colors.primary};--brand-accent:${bm.colors.accent};--brand-fg:${bm.colors.foreground};--line:color-mix(in srgb,var(--ink) 12%,transparent);--shadow:0 24px 60px color-mix(in srgb,var(--ink) 14%,transparent)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-system,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
 img{max-width:100%;display:block}a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
@@ -1230,7 +1363,30 @@ h1{font-size:clamp(40px,6.4vw,72px)}h2{font-size:clamp(30px,4.4vw,46px)}h3{font-
 .header-inner{display:flex;align-items:center;gap:22px;min-height:72px}
 .brand{display:flex;align-items:center;gap:11px;font-family:Georgia,serif;font-size:22px;font-weight:700;color:var(--ink)}
 .brand:hover{text-decoration:none}
-.brand-mark{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--primary),var(--accent));font-size:19px}
+.brand-mark{position:relative;width:38px;height:38px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center;color:var(--brand-fg);background:linear-gradient(135deg,var(--brand-primary),var(--brand-accent));font-family:ui-sans-system,system-ui,sans-serif;font-size:19px;font-weight:800;letter-spacing:.02em;line-height:1}
+.brand-mark-text{display:block}
+.brand-mark[data-initials-length="2"] .brand-mark-text{font-size:15px}
+.brand-mark[data-initials-length="3"] .brand-mark-text{font-size:12px}
+.brand-mark-solid{background:var(--brand-primary)}
+.brand-mark-outline{background:transparent;border:2px solid var(--brand-primary);color:var(--brand-primary);font-family:Georgia,"Times New Roman",serif}
+.brand-mark-soft{background:color-mix(in srgb,var(--brand-primary) 14%,var(--surface));color:var(--brand-primary)}
+.brand-mark-circle{border-radius:50%}
+.brand-mark-square{border-radius:5px}
+.brand-mark-pill{border-radius:999px;width:auto;min-width:48px;padding:0 12px}
+.brand-mark-diamond{border-radius:9px;transform:rotate(45deg) scale(.84)}
+.brand-mark-diamond .brand-mark-text{transform:rotate(-45deg)}
+.brand-mark-icon{position:absolute;top:-7px;right:-7px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:var(--brand-accent);color:#fff;font-size:9px;line-height:1;border:2px solid var(--bg)}
+.brand-mark-diamond .brand-mark-icon{transform:rotate(-45deg)}
+.brand-mark.has-logo{background:var(--surface);border:1px solid var(--line);overflow:hidden;padding:3px}
+.brand-mark.has-logo img{width:100%;height:100%;object-fit:contain}
+.brand-mark-large{width:58px;height:58px;font-size:27px;border-radius:17px}
+.brand-mark-large[data-initials-length="2"] .brand-mark-text{font-size:22px}
+.brand-mark-large[data-initials-length="3"] .brand-mark-text{font-size:17px}
+.brand-mark-large.brand-mark-circle{border-radius:50%}
+.brand-mark-large.brand-mark-square{border-radius:7px}
+.brand-mark-large.brand-mark-pill{border-radius:999px;width:auto;min-width:72px;padding:0 18px}
+.login-brand{display:grid;justify-items:center;gap:10px;text-align:center}
+.login-brand strong{font-family:Georgia,"Times New Roman",serif;font-size:23px;line-height:1.15}
 .main-nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
 .main-nav a{color:var(--ink);padding:8px 13px;border-radius:999px;font-weight:600;font-size:15px}
 .main-nav a:hover{background:color-mix(in srgb,var(--primary) 10%,transparent);text-decoration:none}
@@ -1326,7 +1482,7 @@ h1{font-size:clamp(40px,6.4vw,72px)}h2{font-size:clamp(30px,4.4vw,46px)}h3{font-
 </head>
 <body data-site-slug="${escapeHtml(site.slug)}" data-currency="${escapeHtml(site.currency)}">
 <header class="site-header"><div class="wrap header-inner">
-  <a class="brand" href="${escapeHtml(urlFor('home'))}"><span class="brand-mark" aria-hidden="true">${escapeHtml(site.brand[0] || 'S')}</span>${escapeHtml(site.brand)}</a>
+  ${brandLockup()}
   <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="main-nav">Menu</button>
   <nav class="main-nav" id="main-nav" aria-label="Main navigation">${navLinks}</nav>
   <button type="button" class="cart-button" data-open-cart-button aria-haspopup="dialog">Cart <span class="cart-count" data-cart-count>0</span></button>
@@ -1338,7 +1494,7 @@ ${privacyBody}
 <footer class="site-footer"><div class="wrap">
   <div class="footer-grid">
     <div>
-      <a class="brand" href="${escapeHtml(urlFor('home'))}"><span class="brand-mark" aria-hidden="true">${escapeHtml(site.brand[0] || 'S')}</span>${escapeHtml(site.brand)}</a>
+      ${brandLockup()}
       <p class="muted">${escapeHtml(site.description)}</p>
       ${site.phone ? `<p><a href="tel:${escapeHtml(site.phone.replace(/[^\d+]/g, ''))}">${escapeHtml(site.phone)}</a></p>` : ''}
       ${site.email ? `<p><a href="mailto:${escapeHtml(site.email)}">${escapeHtml(site.email)}</a></p>` : ''}
@@ -1474,4 +1630,8 @@ ${privacyBody}
 `;
 }
 
-module.exports = { generateSite, renderSiteHtml, publicSite };
+module.exports = {
+  generateSite, renderSiteHtml, publicSite,
+  normaliseBrandMark, brandMarkFaviconDataUri, deriveInitials,
+  BRAND_MARK_STYLES, BRAND_MARK_SHAPES, BRAND_MARK_ICONS,
+};

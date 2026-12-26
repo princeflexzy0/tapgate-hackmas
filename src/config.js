@@ -239,6 +239,96 @@ function configStatus(envOrConfig = process.env) {
   };
 }
 
+/**
+ * Setup guide for the workspace provider panel: environment-variable *names*
+ * only (never values), what each provider does, and what GENESIS falls back
+ * to while it is unconfigured. Safe to serialise to any caller.
+ */
+const PROVIDER_SETUP = Object.freeze([
+  Object.freeze({
+    id: 'llm', label: 'AI model (LLM)', purpose: 'Designs app structure from your description',
+    requiredEnv: Object.freeze(['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY']),
+    requiredNote: 'Any one of these',
+    optionalEnv: Object.freeze(['GENESIS_LLM_PROVIDER', 'GENESIS_LLM_MODEL', 'GOOGLE_API_KEY']),
+    fallback: 'Deterministic builder — apps still generate, without model-designed fields',
+  }),
+  Object.freeze({
+    id: 'deepgram', label: 'Deepgram voice', purpose: 'Transcribes spoken app descriptions',
+    requiredEnv: Object.freeze(['DEEPGRAM_API_KEY']),
+    optionalEnv: Object.freeze(['DEEPGRAM_MODEL']),
+    fallback: 'Browser speech recognition / typed prompt',
+  }),
+  Object.freeze({
+    id: 'pinecone', label: 'Pinecone memory', purpose: 'Finds similar past apps for context',
+    requiredEnv: Object.freeze(['PINECONE_API_KEY', 'PINECONE_HOST']),
+    requiredNote: 'PINECONE_INDEX can replace PINECONE_HOST',
+    optionalEnv: Object.freeze(['PINECONE_INDEX', 'PINECONE_NAMESPACE']),
+    fallback: 'Local cross-app memory only',
+  }),
+  Object.freeze({
+    id: 'box', label: 'Box archive', purpose: 'Archives a copy of each generated app',
+    requiredEnv: Object.freeze(['BOX_ACCESS_TOKEN']),
+    optionalEnv: Object.freeze(['BOX_FOLDER_ID']),
+    fallback: 'Apps stay in the workspace store only',
+  }),
+  Object.freeze({
+    id: 'workos', label: 'WorkOS sign-in', purpose: 'SSO and magic-link sign-in, no passwords',
+    requiredEnv: Object.freeze(['WORKOS_API_KEY', 'WORKOS_CLIENT_ID']),
+    optionalEnv: Object.freeze(['WORKOS_REDIRECT_URI']),
+    fallback: 'Guest workspace — sign-in is not verified',
+  }),
+  Object.freeze({
+    id: 'stripe', label: 'Stripe Connect', purpose: 'Global customer checkout to the seller account',
+    requiredEnv: Object.freeze(['STRIPE_SECRET_KEY', 'STRIPE_CONNECT_CLIENT_ID', 'GENESIS_COMMISSION_BPS']),
+    optionalEnv: Object.freeze([]),
+    fallback: 'Checkout shows “setup required” — no payment is taken',
+  }),
+  Object.freeze({
+    id: 'paystack', label: 'Paystack', purpose: 'Nigeria/Africa customer checkout to the seller subaccount',
+    requiredEnv: Object.freeze(['PAYSTACK_SECRET_KEY', 'GENESIS_COMMISSION_BPS']),
+    optionalEnv: Object.freeze([]),
+    fallback: 'Checkout shows “setup required” — no payment is taken',
+  }),
+]);
+
+function providerSetup() {
+  // Plain copies so callers cannot mutate the frozen guide.
+  return PROVIDER_SETUP.map((entry) => ({
+    ...entry,
+    requiredEnv: [...entry.requiredEnv],
+    optionalEnv: [...entry.optionalEnv],
+  }));
+}
+
+/**
+ * Roll configStatus() + paymentStatus() up into one honest summary:
+ * how many providers are configured, and which are on fallback.
+ * Inputs are the already secret-free status shapes.
+ */
+function readinessSummary(statusShape, paymentsShape) {
+  const entries = [
+    ['llm', statusShape?.llm],
+    ['deepgram', statusShape?.deepgram],
+    ['pinecone', statusShape?.pinecone],
+    ['box', statusShape?.box],
+    ['workos', statusShape?.workos],
+    ['stripe', paymentsShape?.stripe],
+    ['paystack', paymentsShape?.paystack],
+  ];
+  const configured = entries.filter(([, s]) => s && s.configured).map(([id]) => id);
+  const fallback = entries.filter(([, s]) => !s || !s.configured).map(([id]) => id);
+  return {
+    configuredCount: configured.length,
+    totalCount: entries.length,
+    configured,
+    fallback,
+    allConfigured: fallback.length === 0,
+    label: fallback.length === 0
+      ? 'All providers configured'
+      : `${configured.length} of ${entries.length} providers configured — the rest run on labelled fallback`,
+  };
+}
+
 // Short alias requested by the provider surface (`status()`).
 const status = configStatus;
 
@@ -249,5 +339,7 @@ module.exports = {
   configStatus,
   loadConfig,
   normalizeLlmProvider,
+  providerSetup,
+  readinessSummary,
   status,
 };
