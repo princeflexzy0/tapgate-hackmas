@@ -15,10 +15,20 @@ a counter for one habit. GENESIS makes that software in seconds, privately.
    (CRM / planner / counter / tracker), fields, stages, seed records, metrics.
 3. **Use it immediately** — add entries, tick tasks, advance deal stages,
    increment counters; metrics recompute live.
-4. **Evolve by talking** — "add a field called phone", "make it coral",
-   "rename it…", "deploy it" (private slug concept; sharing stays locked
-   until the owner approves). Every change is versioned in history.
-5. **Remember** — apps persist on the Sprite volume (`data/state.json`,
+4. **Edit everything / evolve by talking** — inline record editing (every
+   field), add/remove/rename fields and stages, rename, retheme, search,
+   duplicate, reminders, metrics, **version history with undo**.
+5. **Approval-locked agent actions** — "draft a follow-up" creates a locked
+   draft; approve/reject is yours. Approving in this demo marks intent only:
+   nothing is sent or published.
+6. **Sign in (WorkOS)** — private library per user, guest library separate.
+   Demo sign-in is labelled mock and never asks for a password; production
+   is WorkOS SSO/magic-link via connector.
+7. **Cross-app memory + pricing/waitlist** — people/organisations/categories
+   remembered across apps; Free/$15/$30/$99 plans with waitlist.
+8. **Trust pages** — privacy, terms, security, cookies, refunds, contact,
+   about, pricing, with full footer.
+9. **Remember** — apps persist on the Sprite volume (`data/state.json`,
    atomic writes); restart loses nothing. Library of all your living apps.
 
 ## Privacy & connectors (honestly labelled)
@@ -52,4 +62,4 @@ a domain, verify health/home/phone flow before sharing the URL.
   `princeflexzy0/tapgate-hackmas` (GENESIS pivot, same repo).
 - Fly compute pending: existing account trial ended, free plan asks for a
   card; community support topic 29430 awaiting reply. No card, no spend.
-- Railway live URL pending service creation from repo + verification.
+- Railway live: https://tapgate-hackmas-production.up.railway.app (GENESIS project).

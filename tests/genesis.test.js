@@ -10,7 +10,7 @@ test('detects kinds from plain English',()=>{
 test('generates living app with fields, seed data, metrics',()=>{
   const a=generateApp('A CRM for my freelance clients');
   assert.equal(a.kind,'crm'); assert.ok(a.records.length>=3);
-  assert.ok(a.fields.includes('stage')); assert.equal(a.metrics.length,3);
+  assert.ok(a.fields.includes('stage')); assert.equal(a.metrics.length,4);
   assert.equal(a.shared,false);
 });
 test('evolve: rename, colour, field, deploy stays locked',()=>{
@@ -38,3 +38,37 @@ test('actions: add, increment, toggle, advance, remove',()=>{
   assert.equal(crm.records.length,n-1);
 });
 test('empty prompt rejected',()=>assert.throws(()=>generateApp('  ')));
+
+const {undoApp,extractMemory,searchRecords,PRICING}=require('../src/genesis');
+test('full edit: fields, stages, reminders, approval, undo',()=>{
+  let a=generateApp('CRM for my freelance clients, remind me every Friday to chase invoices');
+  assert.equal(a.reminders.length,1); assert.match(a.reminders[0].cadence,/friday/);
+  a=evolveApp(a,'Add a field called phone').app; assert.ok(a.fields.includes('phone'));
+  a=evolveApp(a,'Rename field phone to mobile').app; assert.ok(a.fields.includes('mobile'));
+  a=evolveApp(a,'Remove field mobile').app; assert.ok(!a.fields.includes('mobile'));
+  a=evolveApp(a,'Add a stage called Negotiation').app; assert.ok(a.stages.includes('Negotiation'));
+  a=evolveApp(a,'Remove stage Negotiation').app; assert.ok(!a.stages.includes('Negotiation'));
+  a=evolveApp(a,'Draft a follow-up').app;
+  assert.equal(a.pendingActions[0].status,'awaiting_approval');
+  const id=a.pendingActions[0].id;
+  a=actOnApp(a,{type:'approve',actionId:id});
+  assert.equal(a.pendingActions[0].status,'approved_not_sent'); assert.equal(a.shared,false);
+  assert.throws(()=>actOnApp(a,{type:'approve',actionId:id}));
+  const v=a.version; a=undoApp(a); assert.ok(a.version<v);
+  assert.equal(a.pendingActions[0].status,'awaiting_approval');
+});
+test('record update, duplicate, search, memory, pricing',()=>{
+  let a=generateApp('Track my spending by category');
+  const r=a.records[0];
+  a=actOnApp(a,{type:'update',recordId:r.id,values:{title:'Market run',amount:'55'}});
+  assert.equal(a.records[0].title,'Market run'); assert.equal(a.records[0].amount,55);
+  a=actOnApp(a,{type:'duplicate',recordId:r.id}); assert.equal(a.records.length,4);
+  assert.equal(searchRecords(a,'market').length,2);
+  const mem=extractMemory([a,generateApp('client CRM pipeline')]);
+  assert.ok(mem.people.length>=1); assert.ok(mem.categories.includes('Food'));
+  assert.equal(PRICING.length,4); assert.equal(PRICING[2].price,30);
+});
+test('inventory and booking kinds',()=>{
+  assert.equal(generateApp('Inventory for my shop').kind,'inventory');
+  assert.equal(generateApp('Bookings for my salon').kind,'booking');
+});

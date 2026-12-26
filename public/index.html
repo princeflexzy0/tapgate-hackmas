@@ -2,24 +2,31 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>GENESIS — Describe it. It lives.</title>
+<meta name="description" content="GENESIS is a private software factory: describe the app you wish existed, it is created instantly, remembers across your apps, evolves by voice, and never acts externally without your approval.">
+<link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="logo.svg">
 <link rel="stylesheet" href="styles.css"></head>
 <body>
 <div class="orb orb-a"></div><div class="orb orb-b"></div><div class="orb orb-c"></div>
 <main class="shell">
   <header class="top">
-    <div class="brand"><span class="mark">✦</span><div><strong>GENESIS</strong><small>living personal software</small></div></div>
-    <span class="pill" id="connectorPill">connectors…</span>
+    <a class="brand" href="/"><img src="logo.svg" alt="GENESIS logo"><div><strong>GENESIS</strong><small>the private software factory</small></div></a>
+    <div class="topright"><span class="pill" id="connectorPill">connectors…</span><span id="authArea"></span></div>
   </header>
 
   <section class="hero">
-    <p class="eyebrow">No app store. No code. No waiting.</p>
+    <p class="eyebrow">No app store · No code · No waiting · No data surrender</p>
     <h1>Describe it.<br><em>It lives.</em></h1>
-    <p class="sub">Say what you need. GENESIS instantly creates a beautiful private micro-app — real data, real actions, memory that survives restart — then evolves it as you talk.</p>
+    <p class="sub">Everyone needs software that doesn't exist for them. Say what you need — GENESIS creates a beautiful <strong>private living app</strong> in seconds: real data, real actions, memory across all your apps, reminders, and evolution by talking. Edit anything. Nothing is sent, shared or published without your tap.</p>
+    <div class="stats">
+      <div><b>Seconds</b><span>idea → working app</span></div>
+      <div><b>100% yours</b><span>private on your Sprite</span></div>
+      <div><b>∞ edits</b><span>fields, stages, theme, undo</span></div>
+    </div>
   </section>
 
   <section class="composer card">
     <label for="prompt">What software do you wish existed for you?</label>
-    <textarea id="prompt" rows="3" placeholder="e.g. A CRM for my freelance clients with deal values and next steps…"></textarea>
+    <textarea id="prompt" rows="3" placeholder="e.g. A CRM for my freelance clients — remind me every Friday to chase invoices…"></textarea>
     <div class="chips" id="examples"></div>
     <div class="row">
       <button id="mic" class="ghost" type="button">🎙 Speak</button>
@@ -31,14 +38,22 @@
   <section id="stage" class="stage" hidden>
     <div class="phone" id="phone"></div>
     <div class="evolve card">
-      <label for="command">Evolve it by talking</label>
+      <label for="command">Evolve it by talking — or edit everything below</label>
       <div class="row wrap">
-        <input id="command" placeholder="“Add a field called phone” · “Make it coral” · “Deploy it”">
+        <input id="command" placeholder="“Add a field called phone” · “Draft a follow-up” · “Remind me every Friday…”">
         <button id="evolveBtn" class="primary small" type="button">Evolve</button>
+        <button id="undoBtn" class="ghost small" type="button">↩ Undo</button>
       </div>
       <div class="chips" id="evolveChips"></div>
       <p class="hint" id="changeNote"></p>
+      <div id="editor"></div>
     </div>
+  </section>
+
+  <section class="memory card" id="memoryCard" hidden>
+    <h3>🧠 Cross-app memory</h3>
+    <p class="sub2">GENESIS remembers people, organisations, categories and places across <em>all</em> your living apps — so every new app starts already knowing your world. That memory is the moat no app store can copy.</p>
+    <div id="memoryBody"></div>
   </section>
 
   <section class="library">
@@ -46,12 +61,59 @@
     <div id="apps" class="apps"><p class="empty">Nothing yet — describe your first app above.</p></div>
   </section>
 
+  <section class="how">
+    <h2>Why this is bigger than an app builder</h2>
+    <div class="grid3">
+      <div class="card mini"><b>🏭 Software factory</b><p>Lovable builds public websites. GENESIS builds private software that <em>lives and works for you</em> — CRM, bookings, inventory, planner, counter, tracker.</p></div>
+      <div class="card mini"><b>🔐 Approval-locked agent</b><p>It drafts follow-ups, prepares sharing, sets reminders — but external actions stay locked until you tap approve. Trust is the product.</p></div>
+      <div class="card mini"><b>🌱 Evolves forever</b><p>Add fields and stages, rename, retheme, search, undo any version. Your software grows by conversation, not by hiring a developer.</p></div>
+    </div>
+  </section>
+
+  <section class="pricing">
+    <h2>Simple pricing</h2>
+    <p class="sub2">2,778 people at $30/month = $1M ARR. Creators and small businesses first; template marketplace next.</p>
+    <div id="pricingGrid" class="pricingGrid"></div>
+    <form id="waitlist" class="card waitlist">
+      <label for="wlEmail">Join the waitlist</label>
+      <div class="row wrap">
+        <input id="wlEmail" type="email" placeholder="you@example.com" autocomplete="email">
+        <select id="wlPlan"><option>Personal</option><option>Pro</option><option>Team</option><option>Free</option></select>
+        <button class="primary small" type="submit">Join</button>
+      </div>
+      <p class="hint" id="wlNote">Demo waitlist — saved on this server only, no email sent, no payment taken.</p>
+    </form>
+  </section>
+
   <section class="privacy card">
     <h3>🔒 Privacy-first, honestly labelled</h3>
-    <p>Your apps and data live on your own Sprite volume. Deepgram (voice), Pinecone (memory of similar apps), Box (spec archive) and WorkOS (owner verification) run through Sprites connectors — keys never touch the Sprite. In this demo, unconfigured connectors run in <strong>labelled mock mode</strong>. “Deploy” creates a private slug concept; nothing is published or shared without your approval.</p>
+    <p>Your apps and data live on your own Sprite volume. Deepgram (voice), Pinecone (memory), Box (spec archive) and WorkOS (owner verification) run through Sprites connectors — keys never touch the Sprite. In this demo, unconfigured connectors run in <strong>labelled mock mode</strong>. “Deploy” creates a private slug; approving a draft here marks intent only — nothing is sent or published.</p>
     <p class="hint" id="connectorDetail"></p>
   </section>
-  <footer>Built for Fly Hack-mas · Sprite + connectors · GENESIS</footer>
+  <footer>
+    <div class="footgrid">
+      <div><div class="footbrand"><img src="logo.svg" alt="GENESIS logo"><strong style="letter-spacing:.22em">GENESIS</strong></div>
+      <p>The private software factory. Describe it. It lives — on your Sprite, under your approval.</p></div>
+      <div><b>Product</b><a href="/#stage">Living apps</a><a href="pricing.html">Pricing</a><a href="about.html">About</a><a href="contact.html">Contact</a></div>
+      <div><b>Trust</b><a href="privacy.html">Privacy</a><a href="security.html">Security</a><a href="cookies.html">Cookies</a></div>
+      <div><b>Legal</b><a href="terms.html">Terms</a><a href="refunds.html">Refunds</a><a href="contact.html">Support</a></div>
+    </div>
+    <div class="footbase"><span>© 2026 GENESIS · Built for Fly Hack-mas · Sprite + connectors</span><span>Describe it. It lives.</span></div>
+  </footer>
 </main>
+<div class="modal" id="authModal" hidden role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="sheet">
+    <img class="logo" src="logo.svg" alt="GENESIS logo">
+    <h2 id="authTitle">Welcome to GENESIS</h2>
+    <p>Sign in to your <strong>private library</strong> — your living apps, memory and approvals, only yours.</p>
+    <label for="authName">Name</label><input id="authName" placeholder="Your name" autocomplete="name">
+    <label for="authEmail" style="display:block;margin-top:14px">Email</label>
+    <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
+    <button class="primary" id="authSubmit" type="button">Continue →</button>
+    <button class="ghost" id="authCancel" type="button">Continue as guest</button>
+    <p class="hint" id="authNote" style="text-align:center"></p>
+    <div class="workos">🔐 Secured by WorkOS · SSO &amp; magic link · no password, ever</div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body></html>
