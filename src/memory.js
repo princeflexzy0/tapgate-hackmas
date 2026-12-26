@@ -6,7 +6,7 @@ const path = require('node:path');
  * so preferences, drafts and the audit log survive a restart. Writes are
  * atomic (tmp + rename) so a crash mid-write cannot corrupt memory.
  */
-const DEFAULT_STATE = () => ({ profile: null, preferences: null, draft: null, audit: [], runs: 0 });
+const DEFAULT_STATE = () => ({ profile: null, preferences: null, draft: null, audit: [], runs: 0, genesis: { apps: [], activeId: null } });
 function createMemory(file = path.join(__dirname, '..', 'data', 'state.json')) {
   function load() {
     try { return { ...DEFAULT_STATE(), ...JSON.parse(fs.readFileSync(file, 'utf8')) }; }

@@ -1,11 +1,13 @@
 {
-  "name": "tapgate-hackmas",
-  "version": "0.2.0",
+  "name": "genesis-hackmas",
+  "version": "1.0.0",
   "private": true,
-  "description": "Approval-gated voice career agent for Fly Hack-mas (Sprite + Deepgram connector)",
+  "description": "GENESIS \u2014 describe it, get living personal software (Fly Hack-mas Sprite + connectors)",
   "scripts": {
     "start": "node server.js",
     "test": "node --test tests/*.test.js"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
