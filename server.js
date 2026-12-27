@@ -98,6 +98,7 @@ function appResponse(req, state, key, app, extra={}){
   const lib=library(state,key);
   return { app:decorate(req,app), apps:decorateAll(req,lib.apps), memory:extractMemory(lib.apps), ...extra };
 }
+const webpCache=new Map();
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,'http://localhost');
   try{
@@ -435,9 +436,18 @@ const server = http.createServer(async (req,res)=>{
     const full=path.join(PUBLIC,path.normalize(file));
     if(!full.startsWith(PUBLIC)||!fs.existsSync(full)||fs.statSync(full).isDirectory()){
       res.writeHead(404,{'content-type':'text/html'}); return res.end('Not found'); }
-    res.writeHead(200,{'content-type':TYPES[path.extname(full)]||'application/octet-stream',
-      'cache-control':path.extname(full)==='.html'?'no-cache':'public, max-age=3600'});
-    return res.end(fs.readFileSync(full));
+    const ext=path.extname(full);
+    let buf=fs.readFileSync(full);
+    /* Visuals are stored base64 (repo push is text-only); decode to real
+       WebP bytes for the browser, cached. Binary files pass through. */
+    if(ext==='.webp'&&buf.subarray(0,4).toString()!=='RIFF'){
+      if(!webpCache.has(full)) webpCache.set(full,Buffer.from(buf.toString('utf8').trim(),'base64'));
+      buf=webpCache.get(full);
+    }
+    res.writeHead(200,{'content-type':TYPES[ext]||'application/octet-stream',
+      'cache-control':ext==='.html'?'no-cache':'public, max-age=86400',
+      'content-length':buf.length});
+    return res.end(buf);
   }catch(e){ return json(res,400,{error:e.message}); }
 });
 if(require.main===module) server.listen(process.env.PORT||4173,()=>console.log(`GENESIS on http://localhost:${process.env.PORT||4173}`));

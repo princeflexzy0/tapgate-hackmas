@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-27",
-  "note": "No text in any image. AI photo tool allows max 4 generations per response, so 4 scenes are AI photos and 3 are rich SVG illustrations (also rasterized to webp/jpg).",
+  "note": "Optimized 2026-12-27: responsive WebP 640/960/1280 q72, lazy below hero, no base64 SVG wrappers. Privacy/pricing/help are new photoreal images.",
   "palette": [
     "#FFF8EF",
     "#5E6AD2",
