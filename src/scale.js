@@ -5,9 +5,9 @@
 const PLANS=[
  {id:'free',name:'Free',priceUsd:0,priceNgn:0,monthlyCredits:50,appLimit:3,voice:true,image:false,logo:true,screenshot:false,memo:false,whatsapp:false,customDomain:false,export:true,tagline:'Try GENESIS and ship your first living apps.'},
  {id:'personal',name:'Personal',priceUsd:15,priceNgn:15000,monthlyCredits:500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:false,customDomain:true,export:true,highlight:true,tagline:'Unlimited personal software that remembers and evolves.'},
- {id:'pro',name:'Pro',priceUsd:30,priceNgn:30000,monthlyCredits:1500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Business sites, stores, games and client tools.'},
+ {id:'pro',name:'Pro',priceUsd:30,priceNgn:30000,monthlyCredits:1500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Business-in-a-box: site, WhatsApp, payments and CRM.'},
  {id:'team',name:'Team',priceUsd:99,priceNgn:99000,monthlyCredits:6000,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Shared workspace, roles, approvals and audit history.'}];
-const CREDIT_COSTS={generate:10,evolve:2,voiceMinute:1,image:5,logo:8,screenshot:15,memo:10,whatsappDraft:2,game:12,export:0,publish:0};
+const CREDIT_COSTS={generate:10,evolve:2,voiceMinute:1,image:5,logo:8,screenshot:15,memo:10,whatsappDraft:2,businessBox:25,export:0,publish:0};
 const CREDIT_PACKS=[
  {id:'starter',credits:250,priceUsd:5,priceNgn:5000},
  {id:'creator',credits:1000,priceUsd:15,priceNgn:15000},
@@ -19,13 +19,14 @@ const TEMPLATES=[
  ['restaurant','Restaurant','Business','A restaurant website with menu, prices, reservations and contact'],
  ['portfolio','Portfolio','Creator','A portfolio website for my work with projects, pricing and contact'],
  ['course','Course / school','Creator','A course website with lessons, pricing, login and student progress'],
- ['game-quiz','Quiz game','Games','A quiz game app with questions, score, levels and leaderboard'],
- ['game-memory','Memory game','Games','A memory card game with timer, score and difficulty levels'],
+ ['business-box','Business-in-a-Box','Business','A complete business-in-a-box for my business: multi-page website with shop and pricing, WhatsApp customer agent, Paystack or Flutterwave payments, and a client CRM with follow-up reminders'],
+ ['invoice-crm','Invoices + CRM','Business','A client CRM with invoices, payment status, next steps and weekly follow-up reminders'],
  ['project','Project tracker','Projects','A project tracker with tasks, deadlines, owners and status stages'],
  ['study','Study planner','Projects','A study planner with subjects, revision tasks and exam countdown'],
  ['whatsapp-shop','WhatsApp shop agent','WhatsApp','A WhatsApp shop assistant that answers product questions and drafts orders for my approval'],
  ['family','Family hub','Personal','A family planner for chores, shopping, birthdays and reminders'],
-].map(([id,name,category,prompt])=>({id,name,category,prompt,cost:id.startsWith('game')?CREDIT_COSTS.game:CREDIT_COSTS.generate}));
+].map(([id,name,category,prompt])=>({id,name,category,prompt,cost:id==='business-box'?CREDIT_COSTS.businessBox:CREDIT_COSTS.generate}));
+const BUSINESS_BOX={name:'Business-in-a-Box',costCredits:25,includes:['Multi-page website / store','WhatsApp customer agent (approval-gated)','Paystack / Flutterwave / Stripe payments','Client CRM + follow-up reminders','Logo, public link, custom domain, export'],tagline:'One prompt. Your whole business online.'};
 const HELP=[
  {step:1,title:'Say what you need',body:'Tap Speak or type one sentence. Example: “A store for my fashion brand with prices and my phone number.”'},
  {step:2,title:'Watch it build',body:'GENESIS creates the app or website, its pages, logo, records and memory in seconds.'},
@@ -104,4 +105,4 @@ async function checkDomains(fetchImpl=global.fetch){
   }
   return out;
 }
-module.exports={PLANS,CREDIT_COSTS,CREDIT_PACKS,TEMPLATES,HELP,DOMAIN_CANDIDATES,planById,ensureBilling,billingState,charge,generateImage,generateLogo,recreateFromReference,whatsappState,agensiPackage,billingRails,checkDomains};
+module.exports={BUSINESS_BOX,PLANS,CREDIT_COSTS,CREDIT_PACKS,TEMPLATES,HELP,DOMAIN_CANDIDATES,planById,ensureBilling,billingState,charge,generateImage,generateLogo,recreateFromReference,whatsappState,agensiPackage,billingRails,checkDomains};

@@ -79,7 +79,7 @@ function publicState(req, s, key){
   const lib=library(s,key); const status=configStatus(); const ready=providerReadiness();
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false} : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
-    memory:extractMemory(lib.apps), pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES, help:scale.HELP, whatsapp:scale.whatsappState(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
+    memory:extractMemory(lib.apps), pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:scale.whatsappState(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
@@ -163,7 +163,7 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req); const key=userKey(req,body);
       const heard=await providers.transcribeAudio({transcript:body.transcript||body.prompt,audioBase64:body.audioBase64});
       const prompt=heard.transcript||body.prompt;
-      const isGame=/\b(game|quiz|memory card|leaderboard)\b/i.test(prompt||'');
+      const isBusinessBox=/business-in-a-box|complete business|whole business/i.test(prompt||'');
       const lib0=library(memory.load(),key); if(scale.planById(scale.ensureBilling(lib0).plan).appLimit && lib0.apps.length>=scale.planById(scale.ensureBilling(lib0).plan).appLimit) throw new Error('Free plan includes 3 living apps — upgrade to create more.');
       const [spec,similar,owner]=await Promise.all([
         providers.llmGenerateSpec(prompt).catch(()=>null),
@@ -188,7 +188,7 @@ const server = http.createServer(async (req,res)=>{
       const [saved,indexed]=await Promise.all([
         providers.boxSave({name:`${app.id}.json`,app:publish.publicApp(app)}).catch(()=>null),
         providers.pineconeUpsert({id:app.id,text:`${app.title} ${app.kindLabel} ${prompt}`,metadata:{kind:app.kind,slug:app.slug}}).catch(()=>null)]);
-      const state=memory.update(s=>{ const lib=library(s,key); scale.charge(lib,isGame?'game':'generate'); lib.apps=[app,...lib.apps].slice(0,100); lib.activeId=app.id;
+      const state=memory.update(s=>{ const lib=library(s,key); scale.charge(lib,isBusinessBox?'businessBox':'generate'); lib.apps=[app,...lib.apps].slice(0,100); lib.activeId=app.id;
         s.audit=[...(s.audit||[]),{event:'genesis_created',appId:app.id,kind:app.kind,user:key,at:new Date().toISOString()}].slice(-50); });
       return json(res,200,appResponse(req,state,key,app,{heard,spec:specData,connectors:{similar,owner,saved,indexed,status:configStatus()}}));
     }
@@ -324,7 +324,7 @@ const server = http.createServer(async (req,res)=>{
       const action=body.screenshotName?'screenshot':'memo';
       const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,action); out=scale.recreateFromReference(body);});
       return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
-    if(url.pathname==='/api/templates'&&req.method==='GET') return json(res,200,{templates:scale.TEMPLATES});
+    if(url.pathname==='/api/templates'&&req.method==='GET') return json(res,200,{templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX});
     if(url.pathname==='/api/help'&&req.method==='GET') return json(res,200,{help:scale.HELP});
     if(url.pathname==='/api/whatsapp'&&req.method==='GET') return json(res,200,scale.whatsappState());
     if(url.pathname==='/api/whatsapp/draft'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let entry;

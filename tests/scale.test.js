@@ -17,9 +17,13 @@ test('insufficient credits blocked',()=>{
   const lib={billing:{plan:'personal',balance:3,ledger:[],period:'2026-12'}};
   assert.throws(()=>scale.charge(lib,'generate'),/Not enough credits/);
 });
-test('templates cover games projects whatsapp',()=>{
+test('templates focus business-in-a-box, no games',()=>{
   const cats=new Set(scale.TEMPLATES.map(t=>t.category));
-  assert.ok(cats.has('Games')&&cats.has('Projects')&&cats.has('WhatsApp'));
+  assert.ok(!cats.has('Games'));
+  assert.ok(scale.TEMPLATES.some(t=>t.id==='business-box'&&t.cost===25));
+  assert.equal(scale.CREDIT_COSTS.game,undefined);
+  assert.ok(scale.BUSINESS_BOX.includes.some(i=>/WhatsApp/.test(i)));
+  assert.ok(scale.BUSINESS_BOX.includes.some(i=>/CRM/.test(i)));
 });
 test('image and logo generation return svg data',()=>{
   assert.match(scale.generateImage('fashion store').url,/^data:image\/svg\+xml/);
