@@ -28,10 +28,10 @@
       entries.forEach(function(e){
         if(e.isIntersecting){e.target.classList.add('revealed');io.unobserve(e.target);}
       });
-    },{rootMargin:'0px 0px -8% 0px',threshold:.08});
+    },{rootMargin:'0px 0px -8% 0px',threshold:0});
     targets.forEach(function(el){io.observe(el);});
     /* Safety: never leave content hidden if IO misbehaves. */
-    setTimeout(function(){targets.forEach(function(el){el.classList.add('revealed');});},3500);
+    setTimeout(function(){targets.forEach(function(el){el.classList.add('revealed');});},1200);
   }
 
   /* Sticky header shadow once scrolled. */
