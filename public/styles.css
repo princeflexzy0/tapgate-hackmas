@@ -1146,3 +1146,116 @@ body,body.landing{background:radial-gradient(900px 520px at 92% -120px,rgba(255,
 input,select,textarea,.chip,.sync-pill,.live-pill,.userchip,.lp-url,.lp-metric,.lp-preview-tabs button,.page-list button,.wa-samples button,.wa-msg.in,.ledger span,.transcript{background:#ffe0b8!important;border-color:#c084fc!important;color:#341c46}
 .lp-main,.lp-side,.lp-preview,.lp-app,.wa-phone,.wa-thread{background:linear-gradient(160deg,#ffd6a5,#e9d5ff 55%,#a7f3d0)!important}
 .page-cta,.guest-banner{background:linear-gradient(120deg,#f0abfc,#ffb877 55%,#6ee7b7)!important;border-color:#a855f7!important}
+
+/* ============================================================
+   GENESIS premium palette — modelled on Zuriqa payment gateway
+   Deep navy ink, ivory, deep green, muted gold, sand hairlines.
+   Replaces peach/lavender/mint candy pass (Princeflexzy).
+   ============================================================ */
+:root{
+  --bg:#f6f4ef;--surface:#fffdf8;--surface-2:#efece3;
+  --ink:#0a0f1a;--muted:#5c6575;--faint:#8a91a0;
+  --line:#ddd6c6;--line-strong:#c9bfa8;
+  --accent:#0c3b34;--accent-hover:#082a25;--accent-soft:#e7efe9;
+  --gold:#a8824f;--gold-bright:#c5a253;
+  --green:#0c3b34;--green-soft:#e7efe9;
+  --amber:#92400e;--amber-soft:#f7ecd9;
+  --shadow:0 1px 2px rgba(10,15,26,.06),0 16px 40px -20px rgba(10,15,26,.28);
+  --shadow-sm:0 1px 2px rgba(10,15,26,.06);
+}
+html{background:#0a0f1a}
+body,body.landing{background:#f6f4ef!important;background-attachment:scroll;color:#0a0f1a}
+a{color:#0c3b34}
+::selection{background:#0c3b34;color:#f6f4ef}
+
+/* Header / footer — deep navy like Zuriqa */
+.lp-header,.top{background:rgba(10,15,26,.96)!important;border-bottom:1px solid rgba(201,168,106,.35);color:#f6f4ef}
+.lp-header .brand,.top .brand,.lp-header nav a,.top nav a{color:#f6f4ef}
+.lp-header nav a:hover,.top nav a:hover{color:#c5a253}
+.lp-footer,footer{background:#0a0f1a!important;border-top:1px solid rgba(201,168,106,.35);color:#c9cdd6!important}
+.lp-footer a,.lp-footer p,.lp-footer small,footer a,footer p{color:#aab0bd!important}
+.lp-footer a:hover,footer a:hover{color:#c5a253!important}
+.lp-footer .brand,footer .brand{color:#f6f4ef!important}
+
+/* Hero type — ivory ground, navy ink, gold italic accent */
+.lp-eyebrow{background:#0a0f1a;border:1px solid rgba(201,168,106,.55);color:#c5a253;letter-spacing:.12em;text-transform:uppercase}
+.lp-hero h1,.lp-section-head h2,.split-copy h2,.legal h1,.hero h1{color:#0a0f1a}
+.lp-hero h1 span{background:none;-webkit-background-clip:initial;background-clip:initial;color:#a8824f;font-style:italic}
+.lp-lede,.split-copy>p,.lp-section-head p{color:#5c6575}
+.eyebrow,.section-label{color:#a8824f;letter-spacing:.12em;text-transform:uppercase}
+.lp-trust{color:#5c6575}
+.lp-trust b,.lp-trust strong{color:#0c3b34}
+
+/* Buttons — ivory on navy / deep green, gold focus */
+.primary,.lp-chrome-publish,.wa-compose .primary{background:#0c3b34!important;color:#f6f4ef!important;border:1px solid #0c3b34}
+.primary:hover,.lp-chrome-publish:hover{background:#082a25!important}
+.new-app-btn,.signinbtn{background:#f6f4ef!important;color:#0a0f1a!important;border:1px solid #f6f4ef}
+.new-app-btn:hover,.signinbtn:hover{background:#e9e2d2!important}
+.lp-header .signinbtn,.top .signinbtn{background:#f6f4ef!important;color:#0a0f1a!important}
+.ghost,.lp-btn-ghost{background:transparent!important;color:#0a0f1a!important;border:1px solid #c9bfa8!important}
+.ghost:hover{border-color:#a8824f!important;color:#0c3b34!important}
+:focus-visible{outline-color:#a8824f}
+.lp-preview-tabs button[aria-selected="true"]{background:#0a0f1a!important;border-color:#0a0f1a!important;color:#f6f4ef!important}
+
+/* Surfaces — ivory cards, sand hairlines, no candy gradients */
+.lp-window,.panel,.phone,.lp-step,.lp-features article,.lp-publish-card,.plan,.note,
+.template-card,.tool-card,.help-card,.plan-mini,.side-card,.kpis,.composer-box,.appcard,
+.metric,.approval,.sheet,.dns-list,.lp-mini,.lp-provider,.lock-card,.wa-use,.section-card,
+.pay-card,.provider-card,.visual-frame{
+  background:#fffdf8!important;border:1px solid #ddd6c6!important;box-shadow:var(--shadow-sm)}
+.lp-step:nth-child(n),.lp-features article:nth-child(n),.lp-publish-card:nth-child(n){background:#fffdf8!important}
+.lp-step:hover,.lp-features article:hover,.plan:hover,.note:hover{border-color:#a8824f!important}
+.lp-section-alt{background:#efece3!important;border-top:1px solid #ddd6c6;border-bottom:1px solid #ddd6c6}
+.lp-main,.lp-side,.lp-preview,.lp-app{background:#f6f4ef!important}
+.lp-side-item.active,.side-nav a.active{background:#e7efe9!important;color:#0c3b34!important}
+.lp-side-item.active .icon,.side-nav a.active .icon{color:#0c3b34!important}
+.agent-badge,.remembered,.wa-chip{background:#e7efe9!important;color:#0c3b34!important;border:1px solid #cfe0d4}
+.plan .tag{background:#0c3b34!important;color:#f6f4ef!important}
+.plan.featured,.plan.popular{border-color:#a8824f!important;box-shadow:0 18px 44px -22px rgba(12,59,52,.45)}
+.kpis b,.metric b,.lp-metric b{color:#0a0f1a}
+.avatar{background:#0c3b34!important;color:#f6f4ef!important}
+.dot{background:#0c3b34}
+.sync-pill i,.live-pill i,.lp-live i{background:#0c3b34}
+
+/* Inputs / chips */
+input,select,textarea,.chip,.sync-pill,.live-pill,.userchip,.lp-url,.lp-metric,
+.lp-preview-tabs button,.page-list button,.wa-samples button,.ledger span,.transcript{
+  background:#fffdf8!important;border-color:#ddd6c6!important;color:#0a0f1a!important}
+.chip:hover,.wa-samples button:hover{border-color:#a8824f!important;color:#0c3b34!important}
+.composer-box:focus-within{border-color:#0c3b34;box-shadow:0 0 0 3px #e7efe9}
+input:focus,select:focus,textarea:focus{border-color:#0c3b34!important;outline-color:#a8824f}
+
+/* Sidebar workspace */
+.sidebar{background:#0a0f1a!important;border-right:1px solid rgba(201,168,106,.3)}
+.sidebar .brand,.sidebar .brand strong{color:#f6f4ef}
+.sidebar .brand small{color:#8a91a0}
+.side-nav a{color:#c9cdd6}
+.side-nav a .icon{color:#8a91a0}
+.side-nav a:hover{background:#141a26!important;color:#f6f4ef}
+.side-nav a.active{background:#0c3b34!important;color:#f6f4ef!important}
+.side-nav a.active .icon{color:#c5a253!important}
+.side-nav a b{background:#141a26;color:#c9cdd6;border-color:#2a3242}
+.side-card{background:#101827!important;border-color:#2a3242!important;color:#f6f4ef}
+.side-card p{color:#aab0bd}.side-card .icon{color:#c5a253}.side-card a{color:#c5a253}
+.side-foot a{color:#8a91a0}.side-foot a:hover{color:#f6f4ef}
+.mobile-nav{background:rgba(10,15,26,.96)!important;border-top:1px solid rgba(201,168,106,.3)}
+.mobile-nav a{color:#c9cdd6}.mobile-nav a.active{color:#c5a253!important;background:#141a26!important}
+
+/* Images — navy frame, gold caption rule */
+.visual-frame{background:#0a0f1a!important;border-color:#0a0f1a!important;box-shadow:var(--shadow)}
+.visual-frame figcaption{background:#0a0f1a!important;color:#f6f4ef!important;border-top:2px solid #a8824f}
+.visual-frame figcaption small{color:#c9cdd6}
+.visual-chips span{background:rgba(10,15,26,.88)!important;color:#e9e2d2!important;border:1px solid rgba(201,168,106,.5)!important}
+
+/* Final CTA / banners — deep green to navy */
+.lp-final-card{background:linear-gradient(135deg,#0c3b34,#0a0f1a 72%)!important;border:1px solid rgba(201,168,106,.45)!important;color:#f6f4ef!important}
+.lp-final-card p{color:#d8dbe2}.lp-final-card small{color:#aab0bd}
+.page-cta,.guest-banner{background:#efece3!important;border:1px solid #ddd6c6!important;color:#0a0f1a}
+.guest-banner .gb-icon{background:#0c3b34!important;color:#f6f4ef!important}
+.lock-overlay{background:linear-gradient(180deg,rgba(246,244,239,.2),rgba(246,244,239,.88))}
+.approvals,.lp-approval,.wa-approval{background:#f7ecd9!important;border-color:#e3cf9f!important}
+.slug,.publish-status.is-public,.domain-status.is-ok{background:#e7efe9!important;border-color:#cfe0d4!important;color:#0c3b34!important}
+.wa-phone{background:#0a0f1a!important}
+.wa-thread{background:#e7efe9!important}
+.wa-msg.in{background:#fffdf8!important;color:#0a0f1a}
+.wa-msg.out{background:#cfe0d4!important;color:#0a0f1a}
