@@ -663,7 +663,7 @@ function renderSiteEditor(app){
   $('previewSite').href=isPublic(app)?publicUrlFor(app):'#';
   $('previewSite').textContent=isPublic(app)?'Preview live site':'Publish below to preview live';
   const bm=brandMarkOf(st,app); st.brandMark=bm;
-  const bmSelect=(id,options,value)=>`<select id="${id}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px;background:#fff">${options.map(([v,label])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
+  const bmSelect=(id,options,value)=>`<select id="${id}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px;background:#ffe0b8">${options.map(([v,label])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
   const bmInput='padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px';
   $('themeRow').innerHTML=`
     <label>Brand name<br><input id="brandName" value="${esc(st.brand||app.title)}" style="${bmInput}"></label>
@@ -673,7 +673,7 @@ function renderSiteEditor(app){
     <label>Text colour<br><input type="color" id="themeInk" value="${esc(bmColour(st.theme.ink||st.theme.text,'#111827'))}"></label>
     <button class="primary small" id="saveTheme">Save brand & colours</button>
     <button class="ghost small" id="addPage">+ Add page</button>
-    <div style="flex-basis:100%;border:1px solid #e5e7eb;border-radius:14px;padding:14px;background:#fff">
+    <div style="flex-basis:100%;border:1px solid #e5e7eb;border-radius:14px;padding:14px;background:#ffe0b8">
       <div class="row wrap" style="align-items:center;gap:14px">
         <span id="bmPreview">${brandMarkPreview(bm)}</span>
         <div><b>Logo / brand mark</b>

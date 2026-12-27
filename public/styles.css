@@ -1128,3 +1128,21 @@ body.landing{background:
 }
 
 .visual-frame.reveal{opacity:1;transform:none}
+
+/* Strong colour everywhere — no white sections/cards (Princeflexzy video) */
+:root{--bg:#ffd9ad;--surface:#ffc98f;--surface-2:#f3c6ff;--line:#d99a6c;--line-strong:#b779e8;--accent-soft:#e4ccff;--amber-soft:#ffe08a}
+html{background:#ffd9ad}
+body,body.landing{background:radial-gradient(900px 520px at 92% -120px,rgba(255,102,64,.65),transparent 62%),radial-gradient(900px 560px at -10% 4%,rgba(124,58,237,.5),transparent 60%),radial-gradient(760px 480px at 55% 110%,rgba(20,184,166,.45),transparent 62%),linear-gradient(180deg,#ffc98f 0%,#ffb877 34%,#d8b4fe 72%,#99f6e4 100%)!important;background-attachment:fixed}
+.lp-header,.top{background:linear-gradient(92deg,#ffb877,#e9d5ff 55%,#99f6e4)!important;border-color:#c084fc}
+.lp-section,.lp-section-alt,.split,.lp-final,.page,.legal,main,section{background:transparent}
+.lp-section-alt{background:linear-gradient(180deg,rgba(196,141,255,.55),rgba(94,234,212,.5))!important;border-color:#a855f7}
+.lp-window,.panel,.phone,.lp-step,.lp-features article,.lp-publish-card,.plan,.note,.template-card,.tool-card,.help-card,.plan-mini,.side-card,.kpis,.composer-box,.appcard,.metric,.approval,.sheet,.dns-list,.lp-mini,.lp-provider,.lock-card,.wa-use,.section-card,.pay-card,.provider-card,.visual-frame{background:linear-gradient(145deg,#ffc98f,#f5d0fe 58%,#99f6e4)!important;border-color:#c084fc!important}
+.lp-step:nth-child(1),.lp-features article:nth-child(4n+1),.lp-publish-card:nth-child(2){background:linear-gradient(145deg,#ffb877,#ffd166)!important}
+.lp-step:nth-child(2),.lp-features article:nth-child(4n+2),.lp-publish-card:nth-child(1){background:linear-gradient(145deg,#d8b4fe,#f0abfc)!important}
+.lp-step:nth-child(3),.lp-features article:nth-child(4n+3),.lp-publish-card:nth-child(3){background:linear-gradient(145deg,#6ee7b7,#99f6e4)!important}
+.lp-features article:nth-child(4n+4){background:linear-gradient(145deg,#fda4af,#fbcfe8)!important}
+.sidebar{background:linear-gradient(180deg,#ffb877,#e9d5ff 60%,#99f6e4)!important}
+.lp-footer,footer{background:linear-gradient(135deg,#2e1065,#6d28d9 55%,#be185d)!important;color:#ffe4e6!important}
+input,select,textarea,.chip,.sync-pill,.live-pill,.userchip,.lp-url,.lp-metric,.lp-preview-tabs button,.page-list button,.wa-samples button,.wa-msg.in,.ledger span,.transcript{background:#ffe0b8!important;border-color:#c084fc!important;color:#341c46}
+.lp-main,.lp-side,.lp-preview,.lp-app,.wa-phone,.wa-thread{background:linear-gradient(160deg,#ffd6a5,#e9d5ff 55%,#a7f3d0)!important}
+.page-cta,.guest-banner{background:linear-gradient(120deg,#f0abfc,#ffb877 55%,#6ee7b7)!important;border-color:#a855f7!important}
