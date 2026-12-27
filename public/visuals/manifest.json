@@ -1,0 +1,180 @@
+{
+  "generated": "2026-12-27",
+  "note": "No text in any image. AI photo tool allows max 4 generations per response, so 4 scenes are AI photos and 3 are rich SVG illustrations (also rasterized to webp/jpg).",
+  "palette": [
+    "#FFF8EF",
+    "#5E6AD2",
+    "#2B2D8F",
+    "#FF7A59",
+    "#12805C",
+    "#FCD34D"
+  ],
+  "visuals": [
+    {
+      "name": "hero-business-owner",
+      "kind": "ai-photo",
+      "usage": "Landing hero",
+      "alt": "Business owner in her boutique holding a phone, laptop and parcels on the counter",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/hero-business-owner.webp",
+          "bytes": 143080
+        },
+        "jpg": {
+          "path": "visuals/hero-business-owner.jpg",
+          "bytes": 278219
+        },
+        "webp_960": {
+          "path": "visuals/hero-business-owner-960.webp",
+          "bytes": 56094
+        }
+      }
+    },
+    {
+      "name": "whatsapp-commerce",
+      "kind": "ai-photo",
+      "usage": "WhatsApp commerce feature",
+      "alt": "Hands holding a phone with green chat bubbles beside packed delivery boxes",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/whatsapp-commerce.webp",
+          "bytes": 160536
+        },
+        "jpg": {
+          "path": "visuals/whatsapp-commerce.jpg",
+          "bytes": 319103
+        },
+        "webp_960": {
+          "path": "visuals/whatsapp-commerce-960.webp",
+          "bytes": 58480
+        }
+      }
+    },
+    {
+      "name": "payments",
+      "kind": "ai-photo",
+      "usage": "Payments feature",
+      "alt": "Customer tapping a blank card on a payment terminal with a green check",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/payments.webp",
+          "bytes": 189576
+        },
+        "jpg": {
+          "path": "visuals/payments.jpg",
+          "bytes": 357106
+        },
+        "webp_960": {
+          "path": "visuals/payments-960.webp",
+          "bytes": 70772
+        }
+      }
+    },
+    {
+      "name": "crm-customers",
+      "kind": "ai-photo",
+      "usage": "CRM / customers feature",
+      "alt": "Team reviewing abstract customer cards and charts on a laptop",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/crm-customers.webp",
+          "bytes": 198084
+        },
+        "jpg": {
+          "path": "visuals/crm-customers.jpg",
+          "bytes": 365791
+        },
+        "webp_960": {
+          "path": "visuals/crm-customers-960.webp",
+          "bytes": 72354
+        }
+      }
+    },
+    {
+      "name": "privacy-security",
+      "kind": "svg-illustration",
+      "usage": "Privacy / security page",
+      "alt": "Indigo shield with padlock, fingerprint phone, safe and key",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/privacy-security.webp",
+          "bytes": 56972
+        },
+        "jpg": {
+          "path": "visuals/privacy-security.jpg",
+          "bytes": 123380
+        },
+        "webp_960": {
+          "path": "visuals/privacy-security-960.webp",
+          "bytes": 25808
+        },
+        "svg": {
+          "path": "visuals/privacy-security.svg",
+          "bytes": 11243
+        }
+      }
+    },
+    {
+      "name": "pricing-team",
+      "kind": "svg-illustration",
+      "usage": "Pricing page / team",
+      "alt": "Three pricing tiers with a crowned middle plan and a four-person team",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/pricing-team.webp",
+          "bytes": 49634
+        },
+        "jpg": {
+          "path": "visuals/pricing-team.jpg",
+          "bytes": 114061
+        },
+        "webp_960": {
+          "path": "visuals/pricing-team-960.webp",
+          "bytes": 22004
+        },
+        "svg": {
+          "path": "visuals/pricing-team.svg",
+          "bytes": 14910
+        }
+      }
+    },
+    {
+      "name": "help-onboarding",
+      "kind": "svg-illustration",
+      "usage": "Help / onboarding page",
+      "alt": "Support person with headset, chat bubbles and onboarding steps to a flag",
+      "width": 1920,
+      "height": 1280,
+      "files": {
+        "webp": {
+          "path": "visuals/help-onboarding.webp",
+          "bytes": 37842
+        },
+        "jpg": {
+          "path": "visuals/help-onboarding.jpg",
+          "bytes": 92251
+        },
+        "webp_960": {
+          "path": "visuals/help-onboarding-960.webp",
+          "bytes": 16974
+        },
+        "svg": {
+          "path": "visuals/help-onboarding.svg",
+          "bytes": 10947
+        }
+      }
+    }
+  ]
+}

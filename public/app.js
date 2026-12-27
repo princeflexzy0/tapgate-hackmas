@@ -818,3 +818,176 @@ if($('toolImageBtn'))$('toolImageBtn').onclick=()=>toolCall('/api/tools/image',{
 if($('toolLogoBtn'))$('toolLogoBtn').onclick=()=>toolCall('/api/tools/logo',{brand:$('toolLogoBrand').value},'toolLogoOut',d=>`<img class="tool-logo" src="${d.url}" alt=""><p class="hint">${esc(d.brand)} logo ready — download or use in the visual editor.</p>`);
 if($('toolRecreateBtn'))$('toolRecreateBtn').onclick=()=>toolCall('/api/tools/recreate',{memo:$('toolMemo').value,screenshotName:$('toolShotName').value},'toolRecreateOut',d=>`<p class="hint">${esc(d.note)}</p><button class="ghost small" type="button" onclick="document.getElementById('prompt').value=${JSON.stringify('')};document.getElementById('prompt').value=this.dataset.p" data-p="${esc(d.prompt)}">Use as creation prompt</button>`);
 if($('toolWaBtn'))$('toolWaBtn').onclick=()=>toolCall('/api/whatsapp/draft',{message:$('toolWaMsg').value},'toolWaOut',d=>`<p><b>${esc(d.status.replace('_',' '))}</b></p><p>${esc(d.draft)}</p><p class="hint">${esc(d.note)}</p>`);
+
+/* ============================================================
+   Public demo gating + WhatsApp sample flow.
+   Guest: composer/library/editor/WhatsApp demo open; power
+   panels previewed behind a lock. Signed-in: everything full.
+   ============================================================ */
+const LOCKED_PANELS=[
+ ['scalePanel','Credits, tools & templates',
+  'Image and logo generation, screenshot recreation, templates and credit packs live here. Sign in to spend credits and keep everything in your private workspace.'],
+ ['providersPanel','Connected services & setup',
+  'See exactly which providers are configured, which run on labelled fallback, and test the setup. Sign in to manage your deployment.'],
+ ['publishPanel','Publish, domain & export',
+  'Your demo app stays private. Sign in to publish a public link, connect your own domain and export JSON, HTML or ZIP.'],
+ ['paymentsPanel','Get paid by your customers',
+  'Connect Paystack, Flutterwave or Stripe so customer money lands in your account, commission taken automatically. Sign in to connect.'],
+ ['siteEditor','Visual site editor',
+  'Change words, colours, images, pages and products with no code. Sign in to edit and save your site.'],
+ ['memoryCard','What GENESIS knows',
+  'People, organisations and places carry across your apps. Sign in so your memory is private to you.'],
+];
+function openAuth(){ const m=$('authModal'); if(m){m.hidden=false; const e=$('authEmail'); if(e)e.focus();} }
+function applyGating(){
+  const guest=!user;
+  document.body.classList.toggle('guest',guest);
+  document.body.classList.toggle('signed-in',!guest);
+  const banner=$('guestBanner'); if(banner)banner.hidden=!guest;
+  const sub=$('workspaceSub');
+  if(sub)sub.textContent=guest
+    ?'Public demo — create a living app now. Sign in to publish, get paid, connect WhatsApp and keep your private workspace.'
+    :'Create an app, run it here, and evolve it whenever your needs change.';
+  const pill=$('syncPillText');
+  if(pill)pill.textContent=guest?'Public demo':'Private workspace';
+  LOCKED_PANELS.forEach(([id,title,copy])=>{
+    const el=$(id); if(!el)return;
+    el.classList.toggle('is-locked',guest);
+    let ov=el.querySelector(':scope > .lock-overlay');
+    if(guest&&!ov){
+      ov=document.createElement('div'); ov.className='lock-overlay';
+      ov.innerHTML=`<div class="lock-card"><span class="lock-badge">${ic('lock')}</span>
+        <h3>${esc(title)}</h3><p>${esc(copy)}</p>
+        <button class="primary" type="button" data-signin-open>Sign in to unlock${ic('arrow','sm')}</button>
+        <small>Free to start · No card required · Your demo work carries over</small></div>`;
+      el.appendChild(ov);
+    }
+    if(!guest&&ov)ov.remove();
+  });
+  /* Nav lock badges for guests */
+  document.querySelectorAll('.side-nav a').forEach(a=>{
+    const id=a.dataset.nav;
+    if(LOCKED_PANELS.some(([pid])=>pid===id)&&!a.querySelector('.nav-lock')){
+      const s=document.createElement('span'); s.className='nav-lock';
+      s.innerHTML=ic('lock','sm'); s.title='Unlocks after sign-in'; a.appendChild(s);
+    }
+  });
+  document.querySelectorAll('[data-signin-open]').forEach(b=>b.onclick=openAuth);
+  const waMode=$('waMode'); if(waMode)waMode.textContent=guest?'Demo':'Signed in';
+}
+/* Re-run gating whenever auth state changes (sign-in / sign-out). */
+const _renderAuth=renderAuth;
+renderAuth=function(){ _renderAuth(); applyGating(); };
+applyGating();
+
+/* Visual fallback inside the workspace (missing webp -> gradient frame). */
+document.querySelectorAll('img[data-visual]').forEach(img=>{
+  const fail=()=>{img.classList.add('visual-missing');
+    const f=img.closest('.visual-frame'); if(f)f.classList.add('visual-fallback');};
+  if(img.complete){if(img.naturalWidth===0)fail();else img.classList.add('visual-loaded');}
+  img.addEventListener('error',fail);
+  img.addEventListener('load',()=>img.classList.add('visual-loaded'));
+});
+
+/* ---------- WhatsApp sample flow ----------
+   Tries POST /api/whatsapp/inbound (live agent) first; falls back to
+   /api/whatsapp/draft; falls back to a clearly labelled local draft. */
+const WA_SAMPLES=[
+ ['Order','Hi! Do you have the ankara dress in size 14, and how much is delivery to Lekki?'],
+ ['Booking','Hello, I want to book braids for Saturday morning. What times are free?'],
+ ['Payment','I am ready to pay for my order. Please send me a payment link.'],
+ ['Support','My package has not arrived yet. Can you check where it is?'],
+];
+function waLocalDraft(message){
+  const m=message.toLowerCase();
+  if(/book|appointment|slot|braid|salon|reserve/.test(m))return{intent:'Booking',
+    draft:'Hello! Saturday morning works — we have 9:00 and 11:30 free for braids. Which suits you? I will hold the slot and send a confirmation once you pick.',
+    crm:'Booking held in your CRM · reminder drafted for Friday evening'};
+  if(/pay|payment|link|transfer|card/.test(m))return{intent:'Payment link',
+    draft:'Perfect — here is your secure payment link: [payment link]. It goes straight to our account, and I will confirm here as soon as it lands.',
+    crm:'Payment link attached to the client record · receipt follow-up queued'};
+  if(/where|arriv|deliver|track|refund|problem|late/.test(m))return{intent:'Support',
+    draft:'So sorry for the wait — let me check on that right now and update you within the hour. Your order is flagged as priority on our side.',
+    crm:'Support case opened on the client record · owner follow-up due today'};
+  return{intent:'Order',
+    draft:'Hi! Yes, the ankara dress is available in size 14. Delivery to Lekki is calculated at checkout — shall I reserve one for you and send the payment link?',
+    crm:'New order drafted in your CRM · stock reserved pending your approval'};
+}
+function waBubble(text,cls,meta){
+  const d=document.createElement('div'); d.className='wa-msg '+cls;
+  d.innerHTML=esc(text)+(meta?`<small>${esc(meta)}</small>`:'');
+  $('waThread').appendChild(d); d.scrollIntoView({behavior:'smooth',block:'nearest'});
+  return d;
+}
+async function waSimulate(message){
+  message=(message||'').trim(); if(!message){$('waInput').focus();return;}
+  const btn=$('waSend'); btn.disabled=true;
+  waBubble(message,'in','Customer · just now');
+  $('waResult').innerHTML='';
+  const typing=document.createElement('div'); typing.className='wa-typing';
+  typing.innerHTML='<i></i><i></i><i></i>'; $('waThread').appendChild(typing);
+  let result=null,source='';
+  try{
+    const d=await api('/api/whatsapp/inbound',{message,channel:'whatsapp',demo:!user});
+    result={intent:d.intent||d.type||'WhatsApp message',
+      draft:d.draft||d.reply||d.message||d.response||'',
+      crm:d.crm||d.crmAction||d.action||'Conversation logged to your CRM for approval',
+      paymentLink:d.paymentLink||d.payment_link||null};
+    source=d.status==='setup_required'?'Inbound received · WhatsApp not connected yet — draft preview':'Live inbound agent';
+    if(!result.draft)throw new Error('empty draft');
+  }catch(e1){
+    try{
+      const d=await api('/api/whatsapp/draft',{message});
+      const local=waLocalDraft(message);
+      result={intent:local.intent,draft:d.draft||local.draft,crm:local.crm,paymentLink:null};
+      source='Draft endpoint'+(d.note?' · '+d.note:'');
+    }catch(e2){
+      result={...waLocalDraft(message),paymentLink:null};
+      source='Local preview draft — inbound backend not available on this deployment yet';
+    }
+  }
+  typing.remove(); btn.disabled=false;
+  waBubble(result.draft,'out','GENESIS draft · waiting for your approval');
+  $('waResult').innerHTML=`
+    <div class="wa-intent"><span class="wa-chip">${ic('chat','sm')}${esc(result.intent)}</span>
+      <span class="wa-chip grey">${esc(source)}</span>
+      ${result.paymentLink?`<span class="wa-chip">${ic('link','sm')}Payment link ready</span>`:''}</div>
+    <div class="wa-approval"><b>${ic('check-circle')}Approval needed before sending</b>
+      <p>${esc(result.crm)}. The reply above is a draft — in your live workspace it waits in
+      Approvals until you tap approve, and the client record updates automatically.</p>
+      <div class="row"><button class="primary small approve" id="waApprove" type="button">Approve &amp; send</button>
+      <button class="ghost small" id="waEdit" type="button">Edit draft</button>
+      <button class="ghost small" id="waReject" type="button">Reject</button></div></div>
+    <p class="wa-status" id="waStatus" role="status"></p>`;
+  $('waApprove').onclick=()=>{
+    $('waStatus').className='wa-status ok';
+    $('waStatus').textContent=user
+      ?'Approved. In your connected workspace this sends on WhatsApp and the CRM follow-up is queued. (Sample flow — nothing was sent from this demo.)'
+      :'Approved in the demo — nothing was sent. Sign in and connect your number to send for real.';
+    waBubble('Approved by you · ready to send','sys');
+  };
+  $('waEdit').onclick=()=>{$('waInput').value=result.draft;$('waInput').focus();
+    $('waStatus').textContent='Draft loaded into the box — edit it, then simulate again or approve the new version.';};
+  $('waReject').onclick=()=>{$('waResult').innerHTML='';
+    waBubble('Draft rejected — GENESIS will try a different approach','sys');};
+}
+if($('waSamples')){
+  $('waSamples').innerHTML=WA_SAMPLES.map(([label],i)=>
+    `<button type="button" data-wa-sample="${i}">${esc(label)}</button>`).join('');
+  document.querySelectorAll('[data-wa-sample]').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('[data-wa-sample]').forEach(x=>x.classList.toggle('active',x===b));
+    $('waInput').value=WA_SAMPLES[+b.dataset.waSample][1];
+    waSimulate($('waInput').value);
+  });
+  $('waSend').onclick=()=>waSimulate($('waInput').value);
+  $('waInput').addEventListener('keydown',e=>{if(e.key==='Enter')waSimulate($('waInput').value);});
+}
+/* Keep the demo framing after dashboard re-renders. */
+const _renderDashboard=renderDashboard;
+renderDashboard=function(){ _renderDashboard();
+  if(!user){ const sub=$('workspaceSub');
+    if(sub&&!/Public demo/.test(sub.textContent))
+      sub.textContent='Public demo · '+sub.textContent.charAt(0).toLowerCase()+sub.textContent.slice(1);
+    const pill=$('syncPillText'); if(pill)pill.textContent='Public demo';
+  } };
+renderDashboard();

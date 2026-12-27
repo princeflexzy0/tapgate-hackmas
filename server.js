@@ -20,6 +20,8 @@ const site = require('./src/site');
 const payments = require('./src/payments');
 const voice = require('./src/voice');
 const scale = require('./src/scale');
+const whatsapp = require('./src/whatsapp');
+const runware = require('./src/runware');
 const { createMemory } = require('./src/memory');
 const memory = createMemory(process.env.STATE_FILE || undefined);
 const PUBLIC = path.join(__dirname, 'public');
@@ -27,6 +29,7 @@ const TYPES = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript',
 function json(res, code, body){ res.writeHead(code,{'content-type':'application/json'}); res.end(JSON.stringify(body)); }
 function html(res, code, body){ res.writeHead(code,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}); res.end(body); }
 function readBody(req){ return new Promise((resolve,reject)=>{ let d=''; req.on('data',c=>{d+=c; if(d.length>4e6) reject(new Error('Too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch{reject(new Error('Bad JSON'));} }); }); }
+function readRawBody(req){ return new Promise((resolve,reject)=>{ const chunks=[]; let n=0; req.on('data',c=>{n+=c.length; if(n>4e6) reject(new Error('Too large')); else chunks.push(c);}); req.on('end',()=>resolve(Buffer.concat(chunks))); }); }
 function baseUrl(req){
   const env = String(process.env.GENESIS_PUBLIC_BASE_URL||'').trim().replace(/\/+$/,'');
   if(/^https?:\/\//.test(env)) return env;
@@ -73,13 +76,14 @@ function decorateAll(req, apps){ return (apps||[]).map(a=>decorate(req,a)); }
 function providerReadiness(){
   const status=configStatus(); const pay=payments.paymentStatus();
   return { providers:status, payments:pay, paymentModes:payments.paymentMode(),
+    whatsapp:whatsapp.whatsappStatus(), runware:runware.runwareStatus(),
     providerSetup:providerSetup(), readiness:readinessSummary(status,pay) };
 }
 function publicState(req, s, key){
   const lib=library(s,key); const status=configStatus(); const ready=providerReadiness();
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false} : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
-    memory:extractMemory(lib.apps), pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:scale.whatsappState(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
+    memory:extractMemory(lib.apps), pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
@@ -107,11 +111,11 @@ const server = http.createServer(async (req,res)=>{
     if(url.pathname==='/api/health'){ const ready=providerReadiness();
       return json(res,200,{ok:true,service:'genesis',mode:'live',
         providers:ready.providers,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,
+        hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,whatsapp:ready.whatsapp,runware:ready.runware,
         paymentModes:ready.paymentModes,readiness:ready.readiness}); }
     if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN']}); }
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
     if(url.pathname==='/api/providers/test'&&req.method==='POST'){
       // Safe configuration test: reads env presence only. It never calls a
       // provider, never creates a checkout, and returns booleans, mode
@@ -314,9 +318,21 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,{ok:true,status:rail.configured?'ready_for_provider_checkout':'setup_required',provider:rail.id,item,
         note:rail.configured?'Provider key configured. Live checkout creation is gated until Princeflexzy approves test-mode verification.':'Set '+rail.envNames.join(' + ')+' in Railway Variables to enable checkout. No charge was created.'});
     }
-    if(url.pathname==='/api/tools/image'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
-      const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,'image'); out=scale.generateImage(body.prompt);});
-      return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/tools/image'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+      const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
+      if(!plan0.image) throw new Error(`image needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
+      if(scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.image) throw new Error(`Not enough credits: image costs ${scale.CREDIT_COSTS.image}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
+      const out=await runware.generateImage({prompt:body.prompt||'GENESIS creation',width:body.width,height:body.height});
+      let entry; const state=memory.update(s=>{entry=scale.charge(library(s,key),'image');});
+      return json(res,200,{...out,note:out.label,charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/tools/video'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+      const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
+      if(!plan0.image) throw new Error(`video needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
+      if(scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.image) throw new Error(`Not enough credits: video costs ${scale.CREDIT_COSTS.image}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
+      const out=await runware.generateVideo({prompt:body.prompt,width:body.width,height:body.height,duration:body.duration,frameImage:body.frameImage||body.imageUrl});
+      let entry; const state=memory.update(s=>{entry=scale.charge(library(s,key),'image');});
+      return json(res,200,{...out,note:out.label,creditAction:'image',charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/runware'&&req.method==='GET') return json(res,200,runware.runwareStatus());
     if(url.pathname==='/api/tools/logo'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
       const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,'logo'); out=scale.generateLogo(body.brand,body.style);});
       return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
@@ -326,10 +342,68 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
     if(url.pathname==='/api/templates'&&req.method==='GET') return json(res,200,{templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX});
     if(url.pathname==='/api/help'&&req.method==='GET') return json(res,200,{help:scale.HELP});
-    if(url.pathname==='/api/whatsapp'&&req.method==='GET') return json(res,200,scale.whatsappState());
-    if(url.pathname==='/api/whatsapp/draft'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let entry;
-      const state=memory.update(s=>{entry=scale.charge(library(s,key),'whatsappDraft');});
-      return json(res,200,{status:'awaiting_approval',draft:`Hello! Thanks for messaging. ${String(body.message||'How can we help?').slice(0,240)}`,note:'Draft only — nothing sent. Approve in workspace after WhatsApp setup.',charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/whatsapp'&&req.method==='GET'){ const key=userKey(req); const store=whatsapp.ensureStore(library(s0,key));
+      return json(res,200,{...scale.whatsappState(),...whatsapp.whatsappStatus(),
+        queueCounts:{awaitingApproval:store.queue.filter(d=>d.status==='awaiting_approval').length,approved:store.queue.filter(d=>d.status==='approved').length,sent:store.queue.filter(d=>d.status==='sent').length},
+        crmCount:store.crm.length}); }
+    if(url.pathname==='/api/whatsapp/queue'&&req.method==='GET'){ const key=userKey(req); const store=whatsapp.ensureStore(library(s0,key));
+      return json(res,200,{status:whatsapp.whatsappStatus(),queue:store.queue,crm:store.crm}); }
+    if((url.pathname==='/api/whatsapp/webhook'||url.pathname==='/webhooks/whatsapp')&&req.method==='GET'){
+      const verdict=whatsapp.verifyWebhook(url.searchParams);
+      if(!verdict.ok) return json(res,403,{error:'Webhook verification failed',reason:verdict.reason,missing:verdict.missing||[]});
+      res.writeHead(200,{'content-type':'text/plain'}); return res.end(verdict.challenge); }
+    if((url.pathname==='/api/whatsapp/webhook'||url.pathname==='/webhooks/whatsapp')&&req.method==='POST'){
+      const raw=await readRawBody(req);
+      const sig=whatsapp.verifyWebhookSignature(raw,req.headers['x-hub-signature-256']);
+      if(!sig.ok) return json(res,401,{error:'Webhook signature mismatch'});
+      let payload={}; try{ payload=raw.length?JSON.parse(raw.toString('utf8')):{}; }catch{ throw new Error('Bad JSON'); }
+      const base=baseUrl(req);
+      const store=whatsapp.ensureStore(library(s0,'guest'));
+      const {parsed,processed}=await whatsapp.processWebhook(store,payload,{
+        successUrl:base+'/app',cancelUrl:base+'/app'});
+      // Persist the mutated guest store (CRM + approval queue) atomically.
+      memory.update(s=>{ whatsapp.ensureStore(library(s,'guest')); library(s,'guest').whatsapp=store; });
+      return json(res,200,{ok:true,received:parsed.messages.length,statuses:parsed.statuses.length,
+        processed:processed.map(p=>({intent:p.classified.intent,confidence:p.classified.confidence,crmId:p.crm.id,draftId:p.draft.id,
+          draftStatus:p.draft.status,paymentLink:p.paymentLink?{status:p.paymentLink.status,checkoutUrl:p.paymentLink.checkoutUrl,missing:p.paymentLink.missing||[]}:null})),
+        note:'Classified, recorded in CRM and queued for approval — nothing was sent.'}); }
+    if((url.pathname==='/api/whatsapp/draft'||url.pathname==='/api/whatsapp/inbound')&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+      const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
+      if(!body.demo&&!plan0.whatsapp) throw new Error(`whatsappDraft needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
+      if(!body.demo&&scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.whatsappDraft) throw new Error(`Not enough credits: whatsappDraft costs ${scale.CREDIT_COSTS.whatsappDraft}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
+      const base=baseUrl(req); const store=whatsapp.ensureStore(lib0);
+      const result=await whatsapp.processInbound(store,{
+        text:body.message||body.text||'How can we help?',from:body.from||body.phone,name:body.name,
+        provider:body.provider,amountMinor:body.amountMinor?Math.round(Number(body.amountMinor)):undefined,
+        currency:body.currency,email:body.email,productName:body.productName,
+        connectedAccountId:body.connectedAccountId,paystackSubaccount:body.paystackSubaccount,
+        createPaymentLink:Boolean(body.createPaymentLink),
+        successUrl:base+'/app',cancelUrl:base+'/app'});
+      let entry; const state=memory.update(s=>{ const lib=library(s,key); entry=body.demo?{action:'whatsappDraft',cost:0,demo:true}:scale.charge(lib,'whatsappDraft'); lib.whatsapp=store; });
+      return json(res,200,{status:result.draft.status,draft:result.draft.body,draftId:result.draft.id,
+        intent:result.classified.intent,confidence:result.classified.confidence,signals:result.classified.signals,
+        entities:result.classified.entities,crm:result.crm,paymentLink:result.paymentLink,
+        note:result.draft.status==='quarantined'?'Quarantined: injected send instruction detected — nothing sent.'
+          :'Draft only — nothing sent. Approve it to send via WhatsApp (setup_required until WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set).',
+        charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/whatsapp/approve'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+      const store=whatsapp.ensureStore(library(memory.load(),key));
+      whatsapp.approveDraft(store,body.draftId||body.id,body.actor||'owner');
+      const {draft,send}=await whatsapp.sendApprovedDraft(store,body.draftId||body.id);
+      memory.update(s=>{ library(s,key).whatsapp=store; });
+      return json(res,200,{draft,send,note:send.status==='sent'?'Approved and sent via Meta Graph API.'
+        :send.status==='setup_required'?'Approved — send is setup_required until WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set. Nothing was sent.'
+        :'Approved — nothing was sent.'}); }
+    if(url.pathname==='/api/whatsapp/send'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+      const store=whatsapp.ensureStore(library(memory.load(),key));
+      const {draft,send}=await whatsapp.sendApprovedDraft(store,body.draftId||body.id);
+      memory.update(s=>{ library(s,key).whatsapp=store; });
+      return json(res,200,{draft,send}); }
+    if(url.pathname==='/api/whatsapp/reject'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+      const store=whatsapp.ensureStore(library(memory.load(),key));
+      const draft=whatsapp.rejectDraft(store,body.draftId||body.id,body.actor||'owner');
+      memory.update(s=>{ library(s,key).whatsapp=store; });
+      return json(res,200,{draft}); }
     if(url.pathname==='/api/agensi'&&req.method==='GET') return json(res,200,scale.agensiPackage(baseUrl(req)));
     if(url.pathname==='/api/domains/check'&&req.method==='GET') return json(res,200,{domains:await scale.checkDomains()});
     if(url.pathname==='/api/waitlist'&&req.method==='POST'){

@@ -36,6 +36,7 @@
 <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V7a1.5 1.5 0 0 1 1.5-1.5H11"/></symbol>
 <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M4 19h16"/></symbol>
 <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 8l5-5 5 5"/><path d="M4 19h16"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></symbol>
 </defs></svg>
 
@@ -51,6 +52,7 @@
       <a href="#memoryCard" data-nav="memoryCard"><svg class="icon"><use href="#i-db"/></svg>Memory</a>
       <a href="#approvalsAnchor" data-nav="approvalsAnchor"><svg class="icon"><use href="#i-check-circle"/></svg>Approvals<b id="navApprovalCount" hidden></b></a>
       <a href="#scalePanel" data-nav="scalePanel"><svg class="icon"><use href="#i-spark"/></svg>Credits & tools</a>
+      <a href="#whatsappPanel" data-nav="whatsappPanel"><svg class="icon"><use href="#i-chat"/></svg>WhatsApp</a>
       <a href="#providersPanel" data-nav="providersPanel"><svg class="icon"><use href="#i-link"/></svg>Providers<b id="navProviderCount" hidden></b></a>
     </nav>
     <div class="side-card">
@@ -81,6 +83,17 @@
       </div>
     </header>
 
+    <section class="guest-banner" id="guestBanner" hidden aria-label="Public demo notice">
+      <span class="gb-icon"><svg class="icon"><use href="#i-spark"/></svg></span>
+      <div class="gb-body"><b>You are in the public demo</b>
+      <p>Describe an app and watch it come alive — that part is fully open. Publishing, payments,
+      WhatsApp, credits, memory and provider setup are previewed below and unlock when you sign in
+      to your private workspace.</p></div>
+      <div class="gb-actions">
+        <button class="primary" type="button" data-signin-open>Sign in — unlock everything</button>
+        <a class="ghost" href="pricing.html">See plans</a>
+      </div>
+    </section>
     <section class="kpis" aria-label="Workspace summary">
       <article><b id="kpiApps">0</b><small>Living apps</small></article>
       <article><b id="kpiRecords">0</b><small>Records</small></article>
@@ -230,7 +243,51 @@
 </div>
 <h3 class="scale-h">How GENESIS works</h3><div class="help-grid" id="helpGrid"></div>
 <p class="hint" id="scaleNote" role="status"></p></section>
-<section class="panel providers-panel" id="providersPanel" aria-labelledby="providersTitle">
+    <section class="panel wa-panel" id="whatsappPanel" aria-labelledby="waTitle">
+      <div class="panel-head"><div><p class="section-label">WhatsApp agent</p>
+      <h2 id="waTitle">Customers message. GENESIS drafts. You approve.</h2></div>
+      <span class="publish-status" id="waModePill"><i></i>Sample flow</span></div>
+      <p class="panel-copy">Connect your WhatsApp number and GENESIS answers from your own app memory —
+      products, prices, bookings and past orders. Every reply, order and payment link is prepared for
+      you first: <b>nothing sensitive sends until your approval tap</b>, and every conversation lands
+      in your CRM as a follow-up.</p>
+      <div class="wa-grid">
+        <div>
+          <figure class="visual-frame wa-visual">
+            <img data-visual src="visuals/whatsapp-commerce.svg" sizes="(max-width:760px) 100vw, 1100px" alt="GENESIS WhatsApp agent drafting a customer reply for approval" decoding="async">
+            <figcaption>Your shop, open in every chat.<small>Orders, support, bookings and payment links — approval-locked.</small></figcaption>
+          </figure>
+          <div class="wa-uses">
+            <div class="wa-use"><b><svg class="icon"><use href="#i-grid"/></svg>Orders</b><p>“Do you have this in size 42?” becomes a drafted order with the total, ready to confirm.</p></div>
+            <div class="wa-use"><b><svg class="icon"><use href="#i-chat"/></svg>Support</b><p>Delivery, returns and opening hours answered from your memory, in your voice.</p></div>
+            <div class="wa-use"><b><svg class="icon"><use href="#i-bell"/></svg>Bookings</b><p>Slots offered, held and confirmed — reminders drafted before the appointment.</p></div>
+            <div class="wa-use"><b><svg class="icon"><use href="#i-link"/></svg>Payment links</b><p>A Paystack, Flutterwave or Stripe link dropped into the chat; money lands in your account.</p></div>
+            <div class="wa-use"><b><svg class="icon"><use href="#i-check-circle"/></svg>CRM approval</b><p>Each chat updates the client record and queues a follow-up you approve or reject.</p></div>
+            <div class="wa-use"><b><svg class="icon"><use href="#i-lock"/></svg>You stay in control</b><p>Drafts wait in Approvals. Edit, approve or reject — GENESIS never sends behind your back.</p></div>
+          </div>
+        </div>
+        <div>
+          <div class="wa-phone" aria-label="Sample WhatsApp conversation">
+            <div class="wa-phone-head"><span class="wa-avatar">G</span>
+              <span><b>Your business on WhatsApp</b><small>GENESIS agent · drafts for your approval</small></span>
+              <span class="wa-mode" id="waMode">Demo</span></div>
+            <div class="wa-thread" id="waThread" aria-live="polite">
+              <div class="wa-msg sys">Sample flow — pick a customer message below, or type your own. Nothing is sent.</div>
+              <div class="wa-msg in">Hi! Do you have the ankara dress in size 14, and how much is delivery to Lekki?<small>Customer · 09:41</small></div>
+            </div>
+          </div>
+          <div class="wa-samples" id="waSamples" role="group" aria-label="Sample customer messages"></div>
+          <div class="wa-compose">
+            <label class="sr" for="waInput">Customer message to simulate</label>
+            <input id="waInput" placeholder="Type a customer message… e.g. I want to book braids on Saturday">
+            <button class="primary" id="waSend" type="button">Simulate inbound<svg class="icon sm"><use href="#i-arrow"/></svg></button>
+          </div>
+          <div class="wa-result" id="waResult"></div>
+          <p class="hint" id="waNote">Live flow: customer messages arrive via the WhatsApp webhook, GENESIS drafts from your app memory, and the reply waits in Approvals. Connecting your own number unlocks after sign-in (Pro &amp; Team).</p>
+        </div>
+      </div>
+    </section>
+    <section class="panel providers-panel" id="providersPanel" aria-labelledby="providersTitle">
       <div class="panel-head">
         <div><p class="section-label">Providers</p><h2 id="providersTitle">Connected services &amp; setup</h2></div>
         <span class="publish-status" id="providersSummary"><i></i>Checking…</span>
