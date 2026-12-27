@@ -15,6 +15,7 @@ const {
   status,
   transcribeAudio,
   workosAuthUrl,
+  verifyProviders,
   workosVerify,
 } = require('../src/providers');
 
@@ -462,4 +463,44 @@ test('.env.example lists required provider names with blank values only', () => 
     assert.equal(assignments.has(name), true, `${name} missing from .env.example`);
     assert.equal(assignments.get(name), '', `${name} must have no value in .env.example`);
   }
+});
+
+
+test('Box client credentials mint a token; Pinecone key-only auto-discovers index; verify is secret-free', async () => {
+  const env = {
+    BOX_CLIENT_ID: 'box-client', BOX_CLIENT_SECRET: 'box-secret', BOX_ENTERPRISE_ID: 'ent-1',
+    PINECONE_API_KEY: 'pc-secret',
+    WORKOS_API_KEY: 'sk_test_x', WORKOS_CLIENT_ID: 'client_test',
+    RAILWAY_PUBLIC_DOMAIN: 'genesis.example.test',
+  };
+  const st = configStatus(env);
+  assert.equal(st.box.configured, true);
+  assert.equal(st.box.clientCredentialsConfigured, true);
+  assert.equal(st.pinecone.configured, true);
+  assert.equal(st.workos.redirectConfigured, true);
+  assert.equal(JSON.stringify(st).includes('box-secret'), false);
+
+  const { calls, fetch } = captureFetch(async (url) => {
+    if (url === 'https://api.box.com/oauth2/token') return fakeResponse({ access_token: 'minted', expires_in: 3600 });
+    if (url.endsWith('/users/me')) return fakeResponse({ type: 'user', id: 'u1' });
+    if (url === 'https://api.pinecone.io/indexes') return fakeResponse({ indexes: [{ name: 'genesis-memory', host: 'idx.svc.example.test' }] });
+    if (url.includes('api.workos.com/organizations')) return fakeResponse({ data: [] });
+    if (url.endsWith('/files/content')) return fakeResponse({ entries: [{ id: 'f1', name: 'app.json', size: 2 }] });
+    return fakeResponse({ error: 'unexpected ' + url }, 404);
+  });
+  const saved = await boxSave({ name: 'app.json', content: '{}' }, { env, fetch });
+  assert.equal(saved.provider, 'box');
+  const tokenCall = calls.find((c) => c.url === 'https://api.box.com/oauth2/token');
+  assert.match(tokenCall.init.body, /grant_type=client_credentials/);
+  assert.match(tokenCall.init.body, /box_subject_type=enterprise/);
+  const upload = calls.find((c) => c.url.endsWith('/files/content'));
+  assert.equal(upload.init.headers.authorization, 'Bearer minted');
+
+  const checks = await verifyProviders({ env, fetch });
+  assert.equal(checks.box.ok, true);
+  assert.equal(checks.box.authMode, 'client-credentials');
+  assert.equal(checks.pinecone.ok, true);
+  assert.equal(checks.workos.ok, true);
+  assert.equal(JSON.stringify(checks).includes('box-secret'), false);
+  assert.equal(JSON.stringify(checks).includes('minted'), false);
 });

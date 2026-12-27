@@ -73,7 +73,7 @@
         <figure class="lp-window" aria-label="Preview of a GENESIS workspace running a living app created from a single description">
           <div class="lp-chrome" aria-hidden="true">
             <span class="lp-dots"><i></i><i></i><i></i></span>
-            <span class="lp-url"><svg class="icon sm"><use href="#i-lock"/></svg><span id="pvUrl">genesis.app/workspace</span></span>
+            <span class="lp-url"><svg class="icon sm"><use href="#i-lock"/></svg><span id="pvUrl">GENESIS workspace</span></span>
             <span class="lp-chrome-publish"><svg class="icon sm"><use href="#i-globe"/></svg>Publish</span>
           </div>
           <div class="lp-window-body">
@@ -169,7 +169,7 @@
           <p>Publishing creates a public link anyone can open. Unpublishing locks it again instantly — your editor and records never leave your workspace.</p>
           <div class="lp-mini">
             <span class="lp-mini-label">Public URL</span>
-            <div class="lp-mini-row"><code>genesis.app/a/freelance-clients</code><span class="lp-mini-btn"><svg class="icon sm"><use href="#i-copy"/></svg>Copy</span></div>
+            <div class="lp-mini-row"><code id="pvPublicUrl">/a/freelance-clients</code><span class="lp-mini-btn"><svg class="icon sm"><use href="#i-copy"/></svg>Copy</span></div>
             <span class="lp-mini-status is-ok"><i></i>Public — anyone with the link can open it</span>
           </div>
         </article>
@@ -179,7 +179,7 @@
           <div class="lp-mini">
             <span class="lp-mini-label">Custom domain</span>
             <div class="lp-mini-row"><code>clients.yourbusiness.com</code><span class="lp-mini-btn">Connect</span></div>
-            <div class="lp-mini-dns"><span><b>CNAME</b><code>clients</code><code>genesis.app</code></span><span><b>TXT</b><code>_genesis</code><code>verify=…</code></span></div>
+            <div class="lp-mini-dns"><span><b>CNAME</b><code>clients</code><code id="pvDnsTarget">GENESIS host</code></span><span><b>TXT</b><code>_genesis</code><code>verify=…</code></span></div>
             <span class="lp-mini-status is-ok"><i></i>Verified — your domain points at your app</span>
           </div>
         </article>
@@ -381,4 +381,5 @@ document.querySelectorAll('[data-preview]').forEach(b=>
   b.addEventListener('click',()=>showPreview(b.dataset.preview)));
 showPreview('crm');
 </script>
-<script src="site.js" defer></script></body></html>
+<script src="site.js" defer></script><script>(function(){var h=location.host;var a=document.getElementById('pvUrl');if(a)a.textContent=h+'/workspace';var b=document.getElementById('pvPublicUrl');if(b)b.textContent=h+'/a/freelance-clients';var c=document.getElementById('pvDnsTarget');if(c)c.textContent=h;})();</script>
+</body></html>

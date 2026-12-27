@@ -120,6 +120,12 @@ function loadConfig(env = process.env) {
     },
     box: {
       accessToken: clean(source.BOX_ACCESS_TOKEN),
+      clientId: clean(source.BOX_CLIENT_ID),
+      clientSecret: clean(source.BOX_CLIENT_SECRET),
+      enterpriseId: clean(source.BOX_ENTERPRISE_ID),
+      subjectType: clean(source.BOX_SUBJECT_TYPE) || 'enterprise',
+      subjectId: clean(source.BOX_SUBJECT_ID) || clean(source.BOX_ENTERPRISE_ID),
+      oauthUrl: trimTrailingSlash(clean(source.BOX_OAUTH_URL)) || 'https://api.box.com/oauth2/token',
       // Box's root folder is id "0"; an explicit folder is preferred for a
       // production archive but is not required for the API call to work.
       folderId: clean(source.BOX_FOLDER_ID) || '0',
@@ -131,7 +137,11 @@ function loadConfig(env = process.env) {
     workos: {
       apiKey: clean(source.WORKOS_API_KEY),
       clientId: clean(source.WORKOS_CLIENT_ID),
-      redirectUri: clean(source.WORKOS_REDIRECT_URI),
+      redirectUri: clean(source.WORKOS_REDIRECT_URI) || (() => {
+        const base = trimTrailingSlash(clean(source.GENESIS_PUBLIC_BASE_URL))
+          || (clean(source.RAILWAY_PUBLIC_DOMAIN) ? `https://${clean(source.RAILWAY_PUBLIC_DOMAIN)}` : undefined);
+        return base ? `${base}/auth/callback` : undefined;
+      })(),
       connectionId: clean(source.WORKOS_CONNECTION_ID),
       organizationId: clean(source.WORKOS_ORGANIZATION_ID),
       connectorUrl: clean(source.WORKOS_CONNECTOR_URL),
@@ -180,12 +190,10 @@ function configStatus(envOrConfig = process.env) {
 
   const pineconeHostConfigured = Boolean(config.pinecone.host);
   const pineconeIndexConfigured = Boolean(config.pinecone.index);
-  const pineconeApiConfigured = Boolean(
-    config.pinecone.apiKey && (pineconeHostConfigured || pineconeIndexConfigured),
-  );
+  const pineconeApiConfigured = Boolean(config.pinecone.apiKey); // host/index auto-discovered via control plane
   const pineconeConnectorConfigured = Boolean(config.pinecone.connectorUrl);
 
-  const boxApiConfigured = Boolean(config.box.accessToken);
+  const boxApiConfigured = Boolean(config.box.accessToken || (config.box.clientId && config.box.clientSecret && config.box.subjectId));
   const boxConnectorConfigured = Boolean(config.box.connectorUrl);
 
   const workosApiConfigured = Boolean(config.workos.apiKey && config.workos.clientId);
@@ -225,6 +233,7 @@ function configStatus(envOrConfig = process.env) {
       apiConfigured: boxApiConfigured,
       connectorConfigured: boxConnectorConfigured,
       folderConfigured: Boolean(config.box.folderConfigured),
+      clientCredentialsConfigured: Boolean(config.box.clientId && config.box.clientSecret && config.box.subjectId),
       mode: modeFor(boxConnectorConfigured, boxApiConfigured, 'mock'),
     },
     workos: {
@@ -260,15 +269,16 @@ const PROVIDER_SETUP = Object.freeze([
   }),
   Object.freeze({
     id: 'pinecone', label: 'Pinecone memory', purpose: 'Finds similar past apps for context',
-    requiredEnv: Object.freeze(['PINECONE_API_KEY', 'PINECONE_HOST']),
-    requiredNote: 'PINECONE_INDEX can replace PINECONE_HOST',
+    requiredEnv: Object.freeze(['PINECONE_API_KEY']),
+    requiredNote: 'Index/host auto-discovered; PINECONE_INDEX or PINECONE_HOST pins a specific index',
     optionalEnv: Object.freeze(['PINECONE_INDEX', 'PINECONE_NAMESPACE']),
     fallback: 'Local cross-app memory only',
   }),
   Object.freeze({
     id: 'box', label: 'Box archive', purpose: 'Archives a copy of each generated app',
-    requiredEnv: Object.freeze(['BOX_ACCESS_TOKEN']),
-    optionalEnv: Object.freeze(['BOX_FOLDER_ID']),
+    requiredEnv: Object.freeze(['BOX_CLIENT_ID', 'BOX_CLIENT_SECRET', 'BOX_ENTERPRISE_ID']),
+    requiredNote: 'Client Credentials Grant — GENESIS mints short-lived tokens itself; BOX_ACCESS_TOKEN also works',
+    optionalEnv: Object.freeze(['BOX_FOLDER_ID', 'BOX_ACCESS_TOKEN']),
     fallback: 'Apps stay in the workspace store only',
   }),
   Object.freeze({

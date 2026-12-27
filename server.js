@@ -4,7 +4,7 @@
  * Provider env names (values in deployment secret store / Sprites connectors):
  *   OPENAI_API_KEY | GEMINI_API_KEY/GOOGLE_API_KEY | ANTHROPIC_API_KEY
  *   GENESIS_LLM_PROVIDER/MODEL, DEEPGRAM_API_KEY, PINECONE_API_KEY+HOST/INDEX,
- *   BOX_ACCESS_TOKEN+BOX_FOLDER_ID, WORKOS_API_KEY+WORKOS_CLIENT_ID,
+ *   BOX_CLIENT_ID+BOX_CLIENT_SECRET+BOX_ENTERPRISE_ID (or BOX_ACCESS_TOKEN), WORKOS_API_KEY+WORKOS_CLIENT_ID,
  *   *_CONNECTOR_URL overrides, GENESIS_PUBLIC_BASE_URL, GENESIS_CUSTOM_DOMAIN_TARGET.
  * Unconfigured providers fall back to labelled deterministic mode.
  */
@@ -116,7 +116,7 @@ const server = http.createServer(async (req,res)=>{
         paymentModes:ready.paymentModes,readiness:ready.readiness}); }
     if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
     if(url.pathname==='/api/providers/test'&&req.method==='POST'){
       // Safe configuration test: reads env presence only. It never calls a
       // provider, never creates a checkout, and returns booleans, mode
@@ -150,6 +150,10 @@ const server = http.createServer(async (req,res)=>{
         readiness:ready.readiness,checks,checkoutDryRun,
         payments:ready.payments,paymentModes:ready.paymentModes});
     }
+    if(url.pathname==='/api/providers/verify'&&req.method==='POST'){
+      const checks=await providers.verifyProviders();
+      return json(res,200,{ok:Object.values(checks).every(c=>!c.configured||c.ok),checks,
+        note:'Harmless identity/list/token-exchange reads only. No secret values returned.'}); }
     if(url.pathname==='/api/state'&&req.method==='GET') return json(res,200,publicState(req,s0,userKey(req)));
     if(url.pathname==='/api/auth/signin'&&req.method==='POST'){
       const body=await readBody(req);
@@ -450,5 +454,6 @@ const server = http.createServer(async (req,res)=>{
     return res.end(buf);
   }catch(e){ return json(res,400,{error:e.message}); }
 });
+process.on('unhandledRejection',e=>console.error('GENESIS unhandledRejection:',e&&e.name||'error'));
 if(require.main===module) server.listen(process.env.PORT||4173,()=>console.log(`GENESIS on http://localhost:${process.env.PORT||4173}`));
 module.exports={server,memory};

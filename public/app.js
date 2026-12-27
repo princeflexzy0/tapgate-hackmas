@@ -89,7 +89,7 @@ function renderApp(app){
         <button class="ghost small" data-reject="${a.id}">Reject</button></div></div>`).join('')}</div>`:''}
     ${decided.length?`<div class="decided">${decided.map(a=>`<span>${ic(a.status==='rejected'?'x':'check')}${a.status==='rejected'?'Rejected':'Approved'}: ${esc(a.title)}</span>`).join('')}</div>`:''}
     ${isPublic(app)?`<div class="slug">Public at <strong>${esc(publicUrlFor(app).replace(/^https?:\/\//,''))}</strong><br>Anyone with the link can open it. Unpublish any time below.</div>`
-      :app.deployed?`<div class="slug">Ready to publish at <strong>${esc(location.host||'genesis.app')}/a/${esc(app.slug)}</strong><br>Locked — only you can open it until you publish.</div>`:''}
+      :app.deployed?`<div class="slug">Ready to publish at <strong>${esc(location.host||'GENESIS')}/a/${esc(app.slug)}</strong><br>Locked — only you can open it until you publish.</div>`:''}
     <div class="history">${app.history.slice(-5).map(h=>`v${h.v} · ${esc(h.change)}`).join('<br>')}<br><span class="lock">${ic('lock')}${esc(app.privacy)}</span></div>`;
   $('phone').querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act,b.dataset.id));
   $('phone').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editingId=editingId===b.dataset.edit?null:b.dataset.edit;renderApp(active);});
@@ -194,7 +194,7 @@ function renderPublish(app){
   status.innerHTML=`<i></i>${pub?'Public':'Private'}`;
   const urlInput=$('publishUrl');
   urlInput.value=pub?url:'';
-  urlInput.placeholder=app.slug?`${location.host||'genesis.app'}/a/${app.slug} — publish to activate`:'Publish to create your link';
+  urlInput.placeholder=app.slug?`${location.host||'GENESIS'}/a/${app.slug} — publish to activate`:'Publish to create your link';
   $('copyPublishUrl').disabled=!pub||!url;
   const open=$('openPublishUrl'); open.hidden=!pub||!url; if(url) open.href=url;
   $('publishHint').textContent=pub
@@ -357,8 +357,8 @@ function renderMemory(){
 const FALLBACK_SETUP=[
  {id:'llm',label:'AI model (LLM)',purpose:'Designs app structure from your description',requiredEnv:['OPENAI_API_KEY','GEMINI_API_KEY','ANTHROPIC_API_KEY'],requiredNote:'Any one of these',optionalEnv:['GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL'],fallback:'Deterministic builder'},
  {id:'deepgram',label:'Deepgram voice',purpose:'Transcribes spoken app descriptions',requiredEnv:['DEEPGRAM_API_KEY'],optionalEnv:[],fallback:'Browser speech recognition'},
- {id:'pinecone',label:'Pinecone memory',purpose:'Finds similar past apps for context',requiredEnv:['PINECONE_API_KEY','PINECONE_HOST'],optionalEnv:['PINECONE_INDEX'],fallback:'Local cross-app memory only'},
- {id:'box',label:'Box archive',purpose:'Archives a copy of each generated app',requiredEnv:['BOX_ACCESS_TOKEN'],optionalEnv:['BOX_FOLDER_ID'],fallback:'Workspace store only'},
+ {id:'pinecone',label:'Pinecone memory',purpose:'Finds similar past apps for context',requiredEnv:['PINECONE_API_KEY'],optionalEnv:['PINECONE_INDEX','PINECONE_HOST'],fallback:'Local cross-app memory only'},
+ {id:'box',label:'Box archive',purpose:'Archives a copy of each generated app',requiredEnv:['BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID'],optionalEnv:['BOX_FOLDER_ID','BOX_ACCESS_TOKEN'],fallback:'Workspace store only'},
  {id:'workos',label:'WorkOS sign-in',purpose:'SSO and magic-link sign-in, no passwords',requiredEnv:['WORKOS_API_KEY','WORKOS_CLIENT_ID'],optionalEnv:['WORKOS_REDIRECT_URI'],fallback:'Guest workspace — sign-in not verified'},
  {id:'stripe',label:'Stripe Connect',purpose:'Global customer checkout to the seller account',requiredEnv:['STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','GENESIS_COMMISSION_BPS'],optionalEnv:[],fallback:'Checkout shows setup required'},
  {id:'paystack',label:'Paystack',purpose:'Nigeria/Africa checkout to the seller subaccount',requiredEnv:['PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS'],optionalEnv:[],fallback:'Checkout shows setup required'}];

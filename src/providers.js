@@ -570,7 +570,19 @@ function pineconeHostUrl(host) {
 
 async function resolvePineconeHost(config, deps) {
   if (config.pinecone.host) return pineconeHostUrl(config.pinecone.host);
-  if (!config.pinecone.apiKey || !config.pinecone.index) return undefined;
+  if (!config.pinecone.apiKey) return undefined;
+  if (!config.pinecone.index) {
+    // Key-only setup: discover an existing index (prefer a genesis* one).
+    const list = await requestJson('Pinecone', `${config.pinecone.controlPlaneUrl}/indexes`, {
+      method: 'GET',
+      headers: { 'Api-Key': config.pinecone.apiKey, 'X-Pinecone-API-Version': '2025-01', accept: 'application/json' },
+    }, deps, config);
+    const indexes = Array.isArray(list?.indexes) ? list.indexes : [];
+    const pick = indexes.find((i) => /^genesis/i.test(i?.name || '')) || indexes[0];
+    if (!pick) throw new ProviderError('Pinecone API key works but no index exists yet — create one index (any name) in Pinecone', { code: 'index_missing' });
+    if (pick.host) return pineconeHostUrl(pick.host);
+    config = { ...config, pinecone: { ...config.pinecone, index: pick.name } };
+  }
   const data = await requestJson(
     'Pinecone',
     `${config.pinecone.controlPlaneUrl}/indexes/${encodeURIComponent(config.pinecone.index)}`,
@@ -637,7 +649,7 @@ async function pineconeUpsert(input = {}, deps = {}) {
     item.id || item._id || deterministicId('genesis', JSON.stringify(item) || String(index)),
   ));
   const connectorUrl = deps.connectorUrl || config.pinecone.connectorUrl;
-  const apiConfigured = Boolean(config.pinecone.apiKey && (config.pinecone.host || config.pinecone.index));
+  const apiConfigured = Boolean(config.pinecone.apiKey);
 
   if (!connectorUrl && !apiConfigured) {
     return {
@@ -760,7 +772,7 @@ async function pineconeSearch(input = {}, deps = {}) {
   const config = resolveConfig(deps);
   const namespace = request.namespace || deps.namespace || config.pinecone.namespace || undefined;
   const connectorUrl = deps.connectorUrl || config.pinecone.connectorUrl;
-  const apiConfigured = Boolean(config.pinecone.apiKey && (config.pinecone.host || config.pinecone.index));
+  const apiConfigured = Boolean(config.pinecone.apiKey);
 
   if (!connectorUrl && !apiConfigured) {
     return pineconeMockSearch(query, { fallbackReason: 'not_configured' });
@@ -838,6 +850,32 @@ function boxPayload(input) {
   };
 }
 
+const boxTokenCache = { token: null, expiresAt: 0 };
+async function boxAccessToken(config, deps) {
+  if (config.box.accessToken) return config.box.accessToken;
+  if (!(config.box.clientId && config.box.clientSecret && config.box.subjectId)) return undefined;
+  if (boxTokenCache.token && Date.now() < boxTokenCache.expiresAt - 60_000) return boxTokenCache.token;
+  const body = new URLSearchParams({
+    grant_type: 'client_credentials',
+    client_id: config.box.clientId,
+    client_secret: config.box.clientSecret,
+    box_subject_type: config.box.subjectType || 'enterprise',
+    box_subject_id: String(config.box.subjectId),
+  });
+  const data = await requestJson('Box', config.box.oauthUrl || 'https://api.box.com/oauth2/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    body: body.toString(),
+  }, deps, config);
+  if (!data?.access_token) throw new ProviderError('Box token exchange returned no access token', { code: 'invalid_response' });
+  boxTokenCache.token = data.access_token;
+  boxTokenCache.expiresAt = Date.now() + (Number(data.expires_in) || 3600) * 1000;
+  return boxTokenCache.token;
+}
+function boxConfigured(config) {
+  return Boolean(config.box.accessToken || (config.box.clientId && config.box.clientSecret && config.box.subjectId));
+}
+
 async function boxUpload(config, deps, payload, folderId, existingFileId) {
   const form = new FormData();
   form.append('attributes', JSON.stringify({
@@ -851,7 +889,7 @@ async function boxUpload(config, deps, payload, folderId, existingFileId) {
   return requestJson('Box', url, {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${config.box.accessToken}`,
+      authorization: `Bearer ${await boxAccessToken(config, deps)}`,
       accept: 'application/json',
     },
     body: form,
@@ -869,7 +907,7 @@ async function boxSave(input = {}, deps = {}) {
   const folderId = payload.folderId || config.box.folderId;
   const connectorUrl = deps.connectorUrl || config.box.connectorUrl;
 
-  if (!connectorUrl && !config.box.accessToken) {
+  if (!connectorUrl && !boxConfigured(config)) {
     return {
       saved: true,
       fileId: deterministicId('mock-box', `${payload.name}\n${payload.content}`),
@@ -1242,7 +1280,38 @@ function status(depsOrEnv = {}) {
   return configStatus(depsOrEnv || {});
 }
 
+/** Harmless live verification: token exchange / list / identity reads only.
+ *  Returns booleans + status codes, never secret values. */
+async function verifyProviders(deps = {}) {
+  const config = resolveConfig(deps);
+  const out = {};
+  const attempt = async (id, configured, fn) => {
+    if (!configured) { out[id] = { configured: false, ok: false, note: 'not configured' }; return; }
+    try { out[id] = { configured: true, ok: true, ...(await fn()) }; }
+    catch (e) { out[id] = { configured: true, ok: false, error: errorInfo(e) }; }
+  };
+  await attempt('box', boxConfigured(config), async () => {
+    const token = await boxAccessToken(config, deps);
+    const me = await requestJson('Box', `${config.box.apiBaseUrl}/users/me`, {
+      method: 'GET', headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    }, deps, config);
+    return { authMode: config.box.accessToken ? 'access-token' : 'client-credentials', identityType: me?.type || null };
+  });
+  await attempt('pinecone', Boolean(config.pinecone.apiKey), async () => {
+    const host = await resolvePineconeHost(config, deps);
+    return { indexHostResolved: Boolean(host) };
+  });
+  await attempt('workos', Boolean(config.workos.apiKey && config.workos.clientId), async () => {
+    await requestJson('WorkOS', `${config.workos.apiBaseUrl}/organizations?limit=1`, {
+      method: 'GET', headers: { authorization: `Bearer ${config.workos.apiKey}`, accept: 'application/json' },
+    }, deps, config);
+    return { redirectConfigured: Boolean(config.workos.redirectUri) };
+  });
+  return out;
+}
+
 module.exports = {
+  verifyProviders,
   ProviderError,
   boxSave,
   configStatus,

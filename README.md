@@ -89,8 +89,8 @@ configuration test: presence checks plus Stripe/Paystack checkout dry-runs
 (`previewCheckout`) with no provider contact and no charge created.
 - LLM: `OPENAI_API_KEY` | `GEMINI_API_KEY`/`GOOGLE_API_KEY` | `ANTHROPIC_API_KEY`,
   `GENESIS_LLM_PROVIDER`, `GENESIS_LLM_MODEL`
-- Voice: `DEEPGRAM_API_KEY` · Memory: `PINECONE_API_KEY` + `PINECONE_HOST`/`PINECONE_INDEX`
-- Archive: `BOX_ACCESS_TOKEN` + `BOX_FOLDER_ID` · Identity: `WORKOS_API_KEY` + `WORKOS_CLIENT_ID`
+- Voice: `DEEPGRAM_API_KEY` · Memory: `PINECONE_API_KEY` (index auto-discovered; `PINECONE_HOST`/`PINECONE_INDEX` optional)
+- Archive: `BOX_CLIENT_ID` + `BOX_CLIENT_SECRET` + `BOX_ENTERPRISE_ID` (or `BOX_ACCESS_TOKEN`) · Identity: `WORKOS_API_KEY` + `WORKOS_CLIENT_ID`
 - URLs: `GENESIS_PUBLIC_BASE_URL`, `GENESIS_CUSTOM_DOMAIN_TARGET`
 - Sprites connectors: set the matching `*_CONNECTOR_URL` instead of a key.
 
