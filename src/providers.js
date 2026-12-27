@@ -579,9 +579,20 @@ async function resolvePineconeHost(config, deps) {
     }, deps, config);
     const indexes = Array.isArray(list?.indexes) ? list.indexes : [];
     const pick = indexes.find((i) => /^genesis/i.test(i?.name || '')) || indexes[0];
-    if (!pick) throw new ProviderError('Pinecone API key works but no index exists yet — create one index (any name) in Pinecone', { code: 'index_missing' });
+    if (!pick) {
+      // Key-only setup with no index yet: create the GENESIS memory index
+      // (serverless, dimension matches the deterministic embedding).
+      const created = await requestJson('Pinecone', `${config.pinecone.controlPlaneUrl}/indexes`, {
+        method: 'POST',
+        headers: { 'Api-Key': config.pinecone.apiKey, 'X-Pinecone-API-Version': '2025-01', 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ name: 'genesis-memory', dimension: 384, metric: 'cosine', spec: { serverless: { cloud: 'aws', region: 'us-east-1' } } }),
+      }, deps, config);
+      if (created?.host) return pineconeHostUrl(created.host);
+      config = { ...config, pinecone: { ...config.pinecone, index: 'genesis-memory' } };
+    } else {
     if (pick.host) return pineconeHostUrl(pick.host);
     config = { ...config, pinecone: { ...config.pinecone, index: pick.name } };
+    }
   }
   const data = await requestJson(
     'Pinecone',
