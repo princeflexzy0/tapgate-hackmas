@@ -587,7 +587,7 @@ $('authSubmit').onclick=async()=>{
   }catch(e){ $('authNote').textContent=e.message; } };
 function applyState(d){
   setProviderState(d);
-  apps=d.genesis.apps||[]; memory=d.memory; pricing=d.pricing||pricing;
+  apps=d.genesis.apps||[]; memory=d.memory; pricing=d.pricing||pricing; window.__scale=d; if(typeof renderScale==='function')renderScale(d);
   const a=apps.find(x=>x.id===d.genesis.activeId)||apps[0];
   if(a) renderApp(a); else { $('stage').hidden=true; active=null; renderLibrary(); renderMemory(); }
 }
@@ -787,3 +787,34 @@ function renderPayments(app){
   $('saveStripe').onclick=()=>{ pay.provider='stripe'; pay.connectedAccountId=$('payStripe').value.trim(); pay.currency='USD';
     saveSite('Stripe connected').then(()=>$('payNote').textContent='Stripe saved. '+paymentModeFor('stripe').label+'. '+(providerShape('stripe')&&providerShape('stripe').configured?'Checkout routes money to your connected account.':'Platform keys still missing — checkout shows setup required until they are set.')); };
 }
+
+/* ---------- Scale: credits, templates, tools, help ---------- */
+function renderScale(d){
+  if(!$('billingBody')||!d.billing)return;
+  const b=d.billing;
+  $('creditPill').innerHTML='<i></i>'+esc(b.plan.name)+' · '+b.balance+' credits';
+  $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>$${p.priceUsd}/mo · ₦${p.priceNgn.toLocaleString()}</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button">${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
+   +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · $${p.priceUsd} / ₦${p.priceNgn.toLocaleString()}</button>`).join('')+'</div>'
+   +'<p class="hint">Costs: create '+b.creditCosts.generate+' · game '+b.creditCosts.game+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. Pay with Paystack, Flutterwave or Stripe when keys are configured.</p>'
+   +(b.ledger.length?'<div class="ledger">'+b.ledger.slice(0,5).map(l=>`<span>${esc(l.action)} ${l.credits>0?'+':''}${l.credits}</span>`).join('')+'</div>':'');
+  document.querySelectorAll('[data-plan]').forEach(btn=>btn.onclick=()=>billingCheckout({planId:btn.dataset.plan}));
+  document.querySelectorAll('[data-pack]').forEach(btn=>btn.onclick=()=>billingCheckout({packId:btn.dataset.pack}));
+  $('templateGrid').innerHTML=(d.templates||[]).map(t=>`<button class="template-card" data-template="${esc(t.id)}" type="button"><small>${esc(t.category)} · ${t.cost} credits</small><b>${esc(t.name)}</b><span>${esc(t.prompt)}</span></button>`).join('');
+  document.querySelectorAll('[data-template]').forEach(btn=>btn.onclick=()=>{const t=(window.__scale.templates||[]).find(x=>x.id===btn.dataset.template);if(t){$('prompt').value=t.prompt;$('composer').scrollIntoView({behavior:'smooth'});$('prompt').focus();}});
+  $('helpGrid').innerHTML=(d.help||[]).map(h=>`<article class="help-card"><b>${h.step}. ${esc(h.title)}</b><p>${esc(h.body)}</p></article>`).join('');
+  if(d.whatsapp)$('whatsappLine').textContent=d.whatsapp.concept+' Status: '+(d.whatsapp.configured?'configured':'setup required ('+d.whatsapp.envNames.join(', ')+')');
+}
+async function billingCheckout(body){
+  try{const d=await api('/api/billing/checkout',{provider:'flutterwave',...body});
+    $('scaleNote').textContent=d.status==='setup_required'?d.note:'Checkout ready — live payment opens after test-mode approval. No charge created.';
+  }catch(e){$('scaleNote').textContent=e.message;}
+}
+async function toolCall(path,body,outId,render){
+  try{const d=await api(path,body); if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
+    $(outId).innerHTML=render(d); $('scaleNote').textContent='Done · '+(d.charge?Math.abs(d.charge.credits)+' credits used':'');
+  }catch(e){$(outId).innerHTML='<p class="hint">'+esc(e.message)+'</p>';}
+}
+if($('toolImageBtn'))$('toolImageBtn').onclick=()=>toolCall('/api/tools/image',{prompt:$('toolImagePrompt').value},'toolImageOut',d=>`<img class="tool-img" src="${d.url}" alt=""><p class="hint">${esc(d.note)}</p>`);
+if($('toolLogoBtn'))$('toolLogoBtn').onclick=()=>toolCall('/api/tools/logo',{brand:$('toolLogoBrand').value},'toolLogoOut',d=>`<img class="tool-logo" src="${d.url}" alt=""><p class="hint">${esc(d.brand)} logo ready — download or use in the visual editor.</p>`);
+if($('toolRecreateBtn'))$('toolRecreateBtn').onclick=()=>toolCall('/api/tools/recreate',{memo:$('toolMemo').value,screenshotName:$('toolShotName').value},'toolRecreateOut',d=>`<p class="hint">${esc(d.note)}</p><button class="ghost small" type="button" onclick="document.getElementById('prompt').value=${JSON.stringify('')};document.getElementById('prompt').value=this.dataset.p" data-p="${esc(d.prompt)}">Use as creation prompt</button>`);
+if($('toolWaBtn'))$('toolWaBtn').onclick=()=>toolCall('/api/whatsapp/draft',{message:$('toolWaMsg').value},'toolWaOut',d=>`<p><b>${esc(d.status.replace('_',' '))}</b></p><p>${esc(d.draft)}</p><p class="hint">${esc(d.note)}</p>`);

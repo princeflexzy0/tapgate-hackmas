@@ -19,6 +19,7 @@ const publish = require('./src/publish');
 const site = require('./src/site');
 const payments = require('./src/payments');
 const voice = require('./src/voice');
+const scale = require('./src/scale');
 const { createMemory } = require('./src/memory');
 const memory = createMemory(process.env.STATE_FILE || undefined);
 const PUBLIC = path.join(__dirname, 'public');
@@ -78,7 +79,7 @@ function publicState(req, s, key){
   const lib=library(s,key); const status=configStatus(); const ready=providerReadiness();
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false} : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
-    memory:extractMemory(lib.apps), pricing:PRICING, connectors:status, providers:status,
+    memory:extractMemory(lib.apps), pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES, help:scale.HELP, whatsapp:scale.whatsappState(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
@@ -110,7 +111,7 @@ const server = http.createServer(async (req,res)=>{
         paymentModes:ready.paymentModes,readiness:ready.readiness}); }
     if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET']}); }
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN']}); }
     if(url.pathname==='/api/providers/test'&&req.method==='POST'){
       // Safe configuration test: reads env presence only. It never calls a
       // provider, never creates a checkout, and returns booleans, mode
@@ -162,6 +163,8 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req); const key=userKey(req,body);
       const heard=await providers.transcribeAudio({transcript:body.transcript||body.prompt,audioBase64:body.audioBase64});
       const prompt=heard.transcript||body.prompt;
+      const isGame=/\b(game|quiz|memory card|leaderboard)\b/i.test(prompt||'');
+      const lib0=library(memory.load(),key); if(scale.planById(scale.ensureBilling(lib0).plan).appLimit && lib0.apps.length>=scale.planById(scale.ensureBilling(lib0).plan).appLimit) throw new Error('Free plan includes 3 living apps — upgrade to create more.');
       const [spec,similar,owner]=await Promise.all([
         providers.llmGenerateSpec(prompt).catch(()=>null),
         providers.pineconeSearch({kind:body.kind||'app',text:prompt}).catch(()=>null),
@@ -185,14 +188,14 @@ const server = http.createServer(async (req,res)=>{
       const [saved,indexed]=await Promise.all([
         providers.boxSave({name:`${app.id}.json`,app:publish.publicApp(app)}).catch(()=>null),
         providers.pineconeUpsert({id:app.id,text:`${app.title} ${app.kindLabel} ${prompt}`,metadata:{kind:app.kind,slug:app.slug}}).catch(()=>null)]);
-      const state=memory.update(s=>{ const lib=library(s,key); lib.apps=[app,...lib.apps].slice(0,24); lib.activeId=app.id;
+      const state=memory.update(s=>{ const lib=library(s,key); scale.charge(lib,isGame?'game':'generate'); lib.apps=[app,...lib.apps].slice(0,100); lib.activeId=app.id;
         s.audit=[...(s.audit||[]),{event:'genesis_created',appId:app.id,kind:app.kind,user:key,at:new Date().toISOString()}].slice(-50); });
       return json(res,200,appResponse(req,state,key,app,{heard,spec:specData,connectors:{similar,owner,saved,indexed,status:configStatus()}}));
     }
     if(url.pathname==='/api/genesis/evolve'&&req.method==='POST'){
       const body=await readBody(req); const key=userKey(req,body); let out;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
-        out=evolveApp(lib.apps[i],body.command); lib.apps[i]=out.app; lib.activeId=out.app.id; });
+        scale.charge(lib,'evolve'); out=evolveApp(lib.apps[i],body.command); lib.apps[i]=out.app; lib.activeId=out.app.id; });
       return json(res,200,appResponse(req,state,key,out.app,{change:out.change}));
     }
     if(url.pathname==='/api/genesis/act'&&req.method==='POST'){
@@ -302,6 +305,33 @@ const server = http.createServer(async (req,res)=>{
       }
       throw new Error('Export format must be json, html or zip');
     }
+
+    if(url.pathname==='/api/billing'&&req.method==='GET'){ const key=userKey(req); return json(res,200,{billing:scale.billingState(library(s0,key)),rails:scale.billingRails()}); }
+    if(url.pathname==='/api/billing/checkout'&&req.method==='POST'){
+      const body=await readBody(req); const rail=scale.billingRails().find(r=>r.id===body.provider)||scale.billingRails()[0];
+      const item=body.packId?scale.CREDIT_PACKS.find(p=>p.id===body.packId):scale.PLANS.find(p=>p.id===body.planId);
+      if(!item) throw new Error('Choose a plan or credit pack');
+      return json(res,200,{ok:true,status:rail.configured?'ready_for_provider_checkout':'setup_required',provider:rail.id,item,
+        note:rail.configured?'Provider key configured. Live checkout creation is gated until Princeflexzy approves test-mode verification.':'Set '+rail.envNames.join(' + ')+' in Railway Variables to enable checkout. No charge was created.'});
+    }
+    if(url.pathname==='/api/tools/image'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
+      const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,'image'); out=scale.generateImage(body.prompt);});
+      return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/tools/logo'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
+      const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,'logo'); out=scale.generateLogo(body.brand,body.style);});
+      return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/tools/recreate'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
+      const action=body.screenshotName?'screenshot':'memo';
+      const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,action); out=scale.recreateFromReference(body);});
+      return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/templates'&&req.method==='GET') return json(res,200,{templates:scale.TEMPLATES});
+    if(url.pathname==='/api/help'&&req.method==='GET') return json(res,200,{help:scale.HELP});
+    if(url.pathname==='/api/whatsapp'&&req.method==='GET') return json(res,200,scale.whatsappState());
+    if(url.pathname==='/api/whatsapp/draft'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let entry;
+      const state=memory.update(s=>{entry=scale.charge(library(s,key),'whatsappDraft');});
+      return json(res,200,{status:'awaiting_approval',draft:`Hello! Thanks for messaging. ${String(body.message||'How can we help?').slice(0,240)}`,note:'Draft only — nothing sent. Approve in workspace after WhatsApp setup.',charge:entry,billing:scale.billingState(library(state,key))}); }
+    if(url.pathname==='/api/agensi'&&req.method==='GET') return json(res,200,scale.agensiPackage(baseUrl(req)));
+    if(url.pathname==='/api/domains/check'&&req.method==='GET') return json(res,200,{domains:await scale.checkDomains()});
     if(url.pathname==='/api/waitlist'&&req.method==='POST'){
       const body=await readBody(req); const email=String(body.email||'').trim().toLowerCase();
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email');

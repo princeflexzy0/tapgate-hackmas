@@ -1,0 +1,9 @@
+{
+  "name": "genesis-living-software",
+  "version": "1.0.0",
+  "description": "Voice/text to living private apps and multi-page sites with memory, visual editing, publish, domain and export.",
+  "priceUsd": 29,
+  "creatorSharePercent": 70,
+  "entry": "SKILL.md",
+  "appUrl": "https://tapgate-hackmas-production.up.railway.app/"
+}
