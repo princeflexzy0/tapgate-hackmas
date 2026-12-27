@@ -45,15 +45,56 @@ function domainTarget(req){
   }catch{ return 'tapgate-hackmas-production.up.railway.app'; }
 }
 function genesisState(s){
-  if(!s.genesis) s.genesis={apps:[],activeId:null,waitlist:[],users:{}};
+  if(!s.genesis) s.genesis={apps:[],activeId:null,waitlist:[],users:{},sessions:{}};
   if(!s.genesis.waitlist) s.genesis.waitlist=[];
   if(!s.genesis.users) s.genesis.users={};
+  if(!s.genesis.sessions) s.genesis.sessions={};
   return s.genesis;
 }
-function userKey(req, body){
-  const raw = String(req.headers['x-genesis-user'] || body?.userKey || 'guest');
-  return /^[a-z0-9_]{3,64}$/i.test(raw) ? raw : 'guest';
+/* ---- Auth: private workspace = server session only ----
+   Identity NEVER comes from a client header/body/localStorage key.
+   Signed-in: HttpOnly genesis_session cookie -> hashed token in state.
+   Guest: separate HttpOnly genesis_guest cookie -> isolated demo library.
+   Guest demo can create/try apps; it cannot publish, export, bill,
+   use paid tools, or read WhatsApp CRM/queue/private memory. */
+function parseCookies(req){
+  const out={};
+  for(const part of String(req.headers.cookie||'').split(';')){
+    const i=part.indexOf('='); if(i<1) continue;
+    try{ out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim()); }catch{}
+  }
+  return out;
 }
+function isHttps(req){ return String(req.headers['x-forwarded-proto']||'').split(',')[0].trim()==='https'; }
+function setCookie(req,res,name,value,maxAge){
+  const c=`${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps(req)?'; Secure':''}`;
+  const prev=res.getHeader('set-cookie');
+  res.setHeader('set-cookie', prev ? [].concat(prev,c) : [c]);
+}
+function hashToken(t){ return crypto.createHash('sha256').update(String(t)).digest('hex'); }
+function authContext(req,res,s){
+  const cookies=parseCookies(req); const g=genesisState(s);
+  const sess=cookies.genesis_session && g.sessions[hashToken(cookies.genesis_session)];
+  if(sess && sess.expiresAt>Date.now() && /^u_[a-z0-9_]+$/i.test(sess.key))
+    return {key:sess.key,signedIn:true,guest:false,email:sess.email||'',name:sess.name||''};
+  let guestId=/^[a-f0-9]{32,64}$/.test(cookies.genesis_guest||'') ? cookies.genesis_guest : null;
+  if(!guestId){ guestId=crypto.randomBytes(24).toString('hex');
+    if(res) setCookie(req,res,'genesis_guest',guestId,60*60*24*30); }
+  return {key:'guest_'+hashToken(guestId).slice(0,24),signedIn:false,guest:true,email:'',name:'Guest'};
+}
+function requireSignedIn(auth){
+  if(!auth.signedIn){ const e=new Error('Sign in to access your private workspace. Guest demo work stays separate and limited.');
+    e.statusCode=401; throw e; }
+}
+function createSession(req,res,key,email,name){
+  const token=crypto.randomBytes(32).toString('hex');
+  memory.update(s=>{ const g=genesisState(s);
+    for(const [h,v] of Object.entries(g.sessions)) if(!v||v.expiresAt<=Date.now()) delete g.sessions[h];
+    g.sessions[hashToken(token)]={key,email,name,createdAt:Date.now(),expiresAt:Date.now()+1000*60*60*24*30}; });
+  setCookie(req,res,'genesis_session',token,60*60*24*30);
+  return token;
+}
+function userKeyForEmail(email){ return 'u_'+crypto.createHash('sha256').update(String(email).toLowerCase()).digest('hex').slice(0,24); }
 function library(s, key){
   const g=genesisState(s);
   if(key==='guest') return g;
@@ -79,15 +120,16 @@ function providerReadiness(){
     whatsapp:whatsapp.whatsappStatus(), runware:runware.runwareStatus(),
     providerSetup:providerSetup(), readiness:readinessSummary(status,pay) };
 }
-function publicState(req, s, key){
+function publicState(req, s, key, auth){ auth=auth||{signedIn:key.startsWith('u_'),guest:!key.startsWith('u_')};
   const lib=library(s,key); const status=configStatus(); const ready=providerReadiness();
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
-    user: key==='guest' ? {key,name:'Guest',email:'',signedIn:false} : {key,name:lib.name||'Member',email:lib.email||'',signedIn:true},
-    memory:extractMemory(lib.apps), pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
+    user: auth.signedIn ? {name:lib.name||auth.name||'Member',email:lib.email||auth.email||'',signedIn:true,guest:false}
+      : {name:'Guest',email:'',signedIn:false,guest:true,demo:true},
+    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
-      note:'WorkOS SSO/magic-link when WORKOS_API_KEY + WORKOS_CLIENT_ID (or connector) are set. No password is ever asked or stored.'} };
+      note:'Private workspace requires a server session from WorkOS sign-in. Guest demo is isolated and limited. No password is ever asked or stored.'} };
 }
 function findOwned(lib, appId){
   const i=lib.apps.findIndex(a=>a.id===(appId||lib.activeId));
@@ -122,6 +164,7 @@ const server = http.createServer(async (req,res)=>{
         hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,whatsapp:ready.whatsapp,runware:ready.runware,
         paymentModes:ready.paymentModes,readiness:ready.readiness}); }
     const s0=memory.load();
+    const auth=authContext(req,res,s0); const key=auth.key;
     const host=String(req.headers.host||'').split(':')[0].toLowerCase();
     if(host && !url.pathname.startsWith('/api/')){
       const hit=allApps(s0).find(({app})=>app.shared && app.customDomain?.domain===host && app.customDomain?.status==='verified');
@@ -130,7 +173,7 @@ const server = http.createServer(async (req,res)=>{
     }
     if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','WHATSAPP_OWNER_EMAIL','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
     if(url.pathname==='/api/providers/test'&&req.method==='POST'){
       // Safe configuration test: reads env presence only. It never calls a
       // provider, never creates a checkout, and returns booleans, mode
@@ -164,26 +207,54 @@ const server = http.createServer(async (req,res)=>{
         readiness:ready.readiness,checks,checkoutDryRun,
         payments:ready.payments,paymentModes:ready.paymentModes});
     }
-    if(url.pathname==='/api/providers/verify'&&req.method==='POST'){
+    if(url.pathname==='/api/providers/verify'&&req.method==='POST'){ requireSignedIn(auth);
       const checks=await providers.verifyProviders();
       return json(res,200,{ok:Object.values(checks).every(c=>!c.configured||c.ok),checks,
         note:'Harmless identity/list/token-exchange reads only. No secret values returned.'}); }
-    if(url.pathname==='/api/state'&&req.method==='GET') return json(res,200,publicState(req,s0,userKey(req)));
+    if(url.pathname==='/api/state'&&req.method==='GET') return json(res,200,publicState(req,s0,key,auth));
     if(url.pathname==='/api/auth/signin'&&req.method==='POST'){
       const body=await readBody(req);
       const email=String(body.email||'').trim().toLowerCase();
       const name=String(body.name||'').trim().slice(0,60) || email.split('@')[0];
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email to sign in');
       if(body.password) throw new Error('GENESIS never asks for a password — WorkOS magic link / SSO handles sign-in');
-      const key='u_'+crypto.createHash('sha256').update(email).digest('hex').slice(0,24);
-      const verified=await providers.workosVerify({actor:email,email});
-      const authUrl=await providers.workosAuthUrl({email}).catch(()=>null);
-      const state=memory.update(s=>{ const lib=library(s,key); lib.name=name; lib.email=email; });
-      return json(res,200,{...publicState(req,state,key),verified,authUrl,note:'Signed in. Your library is private to this account.'});
+      if(configStatus().workos.configured){
+        const oauthState=crypto.randomBytes(24).toString('hex');
+        setCookie(req,res,'genesis_oauth_state',oauthState,600);
+        const wa=await providers.workosAuthUrl({loginHint:email,redirectUri:baseUrl(req)+'/auth/callback',state:oauthState,screenHint:body.mode==='sign-up'?'sign-up':'sign-in'});
+        if(!wa.url||wa.mock) throw new Error('WorkOS sign-in is configured but no authorization URL was returned');
+        return json(res,200,{requiresAuth:true,authUrl:wa.url,user:{name:'Guest',email:'',signedIn:false,guest:true},
+          note:'Continue with WorkOS to verify your account. Your private workspace opens only after verification.'});
+      }
+      const userKey=userKeyForEmail(email);
+      const state=memory.update(s=>{ const lib=library(s,userKey); lib.name=name; lib.email=email; });
+      createSession(req,res,userKey,email,name);
+      const signedAuth={key:userKey,signedIn:true,guest:false,email,name};
+      return json(res,200,{...publicState(req,state,userKey,signedAuth),verified:{verified:false,mode:'fallback',note:'WorkOS not configured — local fallback session'},authUrl:null,note:'Signed in (fallback). Your library is private to this account.'});
     }
-    if(url.pathname==='/api/reset'&&req.method==='POST'){ memory.reset(); return json(res,200,{ok:true}); }
+    if(url.pathname==='/auth/callback'&&req.method==='GET'){
+      const cookies=parseCookies(req);
+      const fail=(code)=>html(res,code,'<!doctype html><title>Sign-in failed — GENESIS</title><body style="font-family:system-ui;padding:48px;text-align:center"><h1>Sign-in could not be verified</h1><p>Please return to GENESIS and try again.</p><p><a href="/app">Back to GENESIS</a></p></body>');
+      if(!url.searchParams.get('code')||!cookies.genesis_oauth_state||url.searchParams.get('state')!==cookies.genesis_oauth_state) return fail(400);
+      const verified=await providers.workosVerify({code:url.searchParams.get('code')});
+      const email=String(verified.user?.email||verified.actor||'').trim().toLowerCase();
+      if(!verified.verified||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(401);
+      const name=String([verified.user?.first_name,verified.user?.last_name].filter(Boolean).join(' ')||verified.user?.name||email.split('@')[0]).slice(0,60);
+      const userKey=userKeyForEmail(email);
+      memory.update(s=>{ const lib=library(s,userKey); lib.name=name; lib.email=email; });
+      createSession(req,res,userKey,email,name);
+      setCookie(req,res,'genesis_oauth_state','',0);
+      res.writeHead(302,{location:'/app'}); return res.end();
+    }
+    if(url.pathname==='/api/auth/signout'&&req.method==='POST'){
+      const cookies=parseCookies(req);
+      if(cookies.genesis_session) memory.update(s=>{ delete genesisState(s).sessions[hashToken(cookies.genesis_session)]; });
+      setCookie(req,res,'genesis_session','',0);
+      return json(res,200,{ok:true,user:{name:'Guest',email:'',signedIn:false,guest:true},note:'Signed out. Private workspace locked; guest demo is separate.'});
+    }
+    if(url.pathname==='/api/reset'&&req.method==='POST'){ const e=new Error('Reset is disabled — private workspaces cannot be wiped from the API.'); e.statusCode=403; throw e; }
     if(url.pathname==='/api/genesis/generate'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body);
+      const body=await readBody(req); 
       const heard=await providers.transcribeAudio({transcript:body.transcript||body.prompt,audioBase64:body.audioBase64});
       const prompt=heard.transcript||body.prompt;
       const isBusinessBox=/business-in-a-box|complete business|whole business/i.test(prompt||'');
@@ -216,25 +287,25 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,appResponse(req,state,key,app,{heard,spec:specData,connectors:{similar,owner,saved,indexed,status:configStatus()}}));
     }
     if(url.pathname==='/api/genesis/evolve'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body); let out;
+      const body=await readBody(req); let out;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         scale.charge(lib,'evolve'); out=evolveApp(lib.apps[i],body.command); lib.apps[i]=out.app; lib.activeId=out.app.id; });
       return json(res,200,appResponse(req,state,key,out.app,{change:out.change}));
     }
     if(url.pathname==='/api/genesis/act'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body); let app;
+      const body=await readBody(req); let app;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         app=actOnApp(lib.apps[i],body.action||{}); lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app));
     }
     if(url.pathname==='/api/genesis/undo'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body); let app;
+      const body=await readBody(req); let app;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         app=undoApp(lib.apps[i]); lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app));
     }
     if(url.pathname==='/api/genesis/search'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body);
+      const body=await readBody(req); 
       const lib=library(s0,key); const app=lib.apps[findOwned(lib,body.appId)];
       return json(res,200,{records:searchRecords(app,body.query),query:body.query||''});
     }
@@ -244,7 +315,7 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,out);
     }
     if(url.pathname==='/api/genesis/site'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body); let app;
+      const body=await readBody(req); let app;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId); app=lib.apps[i];
         if(body.site&&typeof body.site==='object') app.site=body.site;
         if(body.payments&&typeof body.payments==='object') app.payments={...(app.payments||{}),...body.payments};
@@ -256,7 +327,7 @@ const server = http.createServer(async (req,res)=>{
     }
     if(url.pathname==='/api/checkout'&&req.method==='POST'){
       const body=await readBody(req);
-      const hit=allApps(s0).find(({app})=>app.slug===String(body.slug||'').toLowerCase());
+      const hit=allApps(s0).find(({app})=>app.shared&&app.slug===String(body.slug||'').toLowerCase());
       const pay=(hit&&hit.app.payments)||{};
       const out=await payments.createCheckout({
         provider:body.provider||pay.provider||'paystack',
@@ -270,8 +341,8 @@ const server = http.createServer(async (req,res)=>{
         cancelUrl:`${baseUrl(req)}/a/${body.slug||''}?cancelled=1`});
       return json(res,200,out);
     }
-    if(url.pathname==='/api/genesis/publish'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body); let app;
+    if(url.pathname==='/api/genesis/publish'&&req.method==='POST'){ requireSignedIn(auth);
+      const body=await readBody(req); let app;
       const want=body.publish!==false;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         app=lib.apps[i]; publish.ensureSlug(app, allApps(s).filter(x=>x.app.id!==app.id).map(x=>x.app));
@@ -281,8 +352,8 @@ const server = http.createServer(async (req,res)=>{
         lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app,{publicUrl:`${baseUrl(req)}/a/${app.slug}`,published:want}));
     }
-    if(url.pathname==='/api/genesis/domain'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/genesis/domain'&&req.method==='POST'){ requireSignedIn(auth);
+      const body=await readBody(req); 
       const v=publish.validateDomain(body.domain||'');
       if(!v.valid) throw new Error(v.errors?.[0]||'Enter a valid domain, e.g. app.yourbusiness.com');
       const target=domainTarget(req);
@@ -295,8 +366,8 @@ const server = http.createServer(async (req,res)=>{
         lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app,{domain:v.domain,status:'pending',records:instructions.records,notes:instructions.notes,targetHost:target}));
     }
-    if(url.pathname==='/api/genesis/domain/verify'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/genesis/domain/verify'&&req.method==='POST'){ requireSignedIn(auth);
+      const body=await readBody(req); 
       const lib0=library(s0,key); const app0=lib0.apps[findOwned(lib0,body.appId)];
       if(!app0.customDomain?.domain) throw new Error('Connect a custom domain first');
       const check=await publish.checkDomain(app0.customDomain.domain,
@@ -308,8 +379,8 @@ const server = http.createServer(async (req,res)=>{
         lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app,{domain:app.customDomain.domain,status:check.status,verified:check.verified,check}));
     }
-    if(url.pathname==='/api/genesis/export'&&req.method==='GET'){
-      const key=userKey(req); const lib=library(s0,key);
+    if(url.pathname==='/api/genesis/export'&&req.method==='GET'){ requireSignedIn(auth);
+      const lib=library(s0,key);
       const app=lib.apps[findOwned(lib,url.searchParams.get('appId'))];
       publish.ensureSlug(app,[]);
       const format=String(url.searchParams.get('format')||'json').toLowerCase();
@@ -329,22 +400,22 @@ const server = http.createServer(async (req,res)=>{
       throw new Error('Export format must be json, html or zip');
     }
 
-    if(url.pathname==='/api/billing'&&req.method==='GET'){ const key=userKey(req); return json(res,200,{billing:scale.billingState(library(s0,key)),rails:scale.billingRails()}); }
-    if(url.pathname==='/api/billing/checkout'&&req.method==='POST'){
+    if(url.pathname==='/api/billing'&&req.method==='GET'){ return json(res,200,{billing:scale.billingState(library(s0,key)),rails:scale.billingRails()}); }
+    if(url.pathname==='/api/billing/checkout'&&req.method==='POST'){ requireSignedIn(auth);
       const body=await readBody(req); const rail=scale.billingRails().find(r=>r.id===body.provider)||scale.billingRails()[0];
       const item=body.packId?scale.CREDIT_PACKS.find(p=>p.id===body.packId):scale.PLANS.find(p=>p.id===body.planId);
       if(!item) throw new Error('Choose a plan or credit pack');
       return json(res,200,{ok:true,status:rail.configured?'ready_for_provider_checkout':'setup_required',provider:rail.id,item,
         note:rail.configured?'Provider key configured. Live checkout creation is gated until Princeflexzy approves test-mode verification.':'Set '+rail.envNames.join(' + ')+' in Railway Variables to enable checkout. No charge was created.'});
     }
-    if(url.pathname==='/api/tools/image'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/tools/image'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
       const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
       if(!plan0.image) throw new Error(`image needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
       if(scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.image) throw new Error(`Not enough credits: image costs ${scale.CREDIT_COSTS.image}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
       const out=await runware.generateImage({prompt:body.prompt||'GENESIS creation',width:body.width,height:body.height});
       let entry; const state=memory.update(s=>{entry=scale.charge(library(s,key),'image');});
       return json(res,200,{...out,note:out.label,charge:entry,billing:scale.billingState(library(state,key))}); }
-    if(url.pathname==='/api/tools/video'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/tools/video'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
       const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
       if(!plan0.image) throw new Error(`video needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
       if(scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.image) throw new Error(`Not enough credits: video costs ${scale.CREDIT_COSTS.image}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
@@ -352,20 +423,22 @@ const server = http.createServer(async (req,res)=>{
       let entry; const state=memory.update(s=>{entry=scale.charge(library(s,key),'image');});
       return json(res,200,{...out,note:out.label,creditAction:'image',charge:entry,billing:scale.billingState(library(state,key))}); }
     if(url.pathname==='/api/runware'&&req.method==='GET') return json(res,200,runware.runwareStatus());
-    if(url.pathname==='/api/tools/logo'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
+    if(url.pathname==='/api/tools/logo'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); let out,entry;
       const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,'logo'); out=scale.generateLogo(body.brand,body.style);});
       return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
-    if(url.pathname==='/api/tools/recreate'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body); let out,entry;
+    if(url.pathname==='/api/tools/recreate'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); let out,entry;
       const action=body.screenshotName?'screenshot':'memo';
       const state=memory.update(s=>{const lib=library(s,key); entry=scale.charge(lib,action); out=scale.recreateFromReference(body);});
       return json(res,200,{...out,charge:entry,billing:scale.billingState(library(state,key))}); }
     if(url.pathname==='/api/templates'&&req.method==='GET') return json(res,200,{templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX});
     if(url.pathname==='/api/help'&&req.method==='GET') return json(res,200,{help:scale.HELP});
-    if(url.pathname==='/api/whatsapp'&&req.method==='GET'){ const key=userKey(req); const store=whatsapp.ensureStore(library(s0,key));
+    if(url.pathname==='/api/whatsapp'&&req.method==='GET'){
+      if(!auth.signedIn) return json(res,200,{...scale.whatsappState(),...whatsapp.whatsappStatus(),demo:true,queueCounts:{awaitingApproval:0,approved:0,sent:0},crmCount:0});
+      const store=whatsapp.ensureStore(library(s0,key));
       return json(res,200,{...scale.whatsappState(),...whatsapp.whatsappStatus(),
         queueCounts:{awaitingApproval:store.queue.filter(d=>d.status==='awaiting_approval').length,approved:store.queue.filter(d=>d.status==='approved').length,sent:store.queue.filter(d=>d.status==='sent').length},
         crmCount:store.crm.length}); }
-    if(url.pathname==='/api/whatsapp/queue'&&req.method==='GET'){ const key=userKey(req); const store=whatsapp.ensureStore(library(s0,key));
+    if(url.pathname==='/api/whatsapp/queue'&&req.method==='GET'){ requireSignedIn(auth); const store=whatsapp.ensureStore(library(s0,key));
       return json(res,200,{status:whatsapp.whatsappStatus(),queue:store.queue,crm:store.crm}); }
     if((url.pathname==='/api/whatsapp/webhook'||url.pathname==='/webhooks/whatsapp')&&req.method==='GET'){
       const verdict=whatsapp.verifyWebhook(url.searchParams);
@@ -377,20 +450,22 @@ const server = http.createServer(async (req,res)=>{
       if(!sig.ok) return json(res,401,{error:'Webhook signature mismatch'});
       let payload={}; try{ payload=raw.length?JSON.parse(raw.toString('utf8')):{}; }catch{ throw new Error('Bad JSON'); }
       const base=baseUrl(req);
-      const store=whatsapp.ensureStore(library(s0,'guest'));
+      const ownerEmail=String(process.env.WHATSAPP_OWNER_EMAIL||'').trim().toLowerCase(); const ownerKey=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ownerEmail)?userKeyForEmail(ownerEmail):'__system'; const store=whatsapp.ensureStore(library(s0,ownerKey));
       const {parsed,processed}=await whatsapp.processWebhook(store,payload,{
         successUrl:base+'/app',cancelUrl:base+'/app'});
-      // Persist the mutated guest store (CRM + approval queue) atomically.
-      memory.update(s=>{ whatsapp.ensureStore(library(s,'guest')); library(s,'guest').whatsapp=store; });
+      // Persist to mapped owner (WHATSAPP_OWNER_EMAIL) or system inbox no guest can read.
+      memory.update(s=>{ whatsapp.ensureStore(library(s,ownerKey)); library(s,ownerKey).whatsapp=store; });
       return json(res,200,{ok:true,received:parsed.messages.length,statuses:parsed.statuses.length,
         processed:processed.map(p=>({intent:p.classified.intent,confidence:p.classified.confidence,crmId:p.crm.id,draftId:p.draft.id,
           draftStatus:p.draft.status,paymentLink:p.paymentLink?{status:p.paymentLink.status,checkoutUrl:p.paymentLink.checkoutUrl,missing:p.paymentLink.missing||[]}:null})),
         note:'Classified, recorded in CRM and queued for approval — nothing was sent.'}); }
-    if((url.pathname==='/api/whatsapp/draft'||url.pathname==='/api/whatsapp/inbound')&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+    if((url.pathname==='/api/whatsapp/draft'||url.pathname==='/api/whatsapp/inbound')&&req.method==='POST'){ const body=await readBody(req); 
       const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
-      if(!body.demo&&!plan0.whatsapp) throw new Error(`whatsappDraft needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
-      if(!body.demo&&scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.whatsappDraft) throw new Error(`Not enough credits: whatsappDraft costs ${scale.CREDIT_COSTS.whatsappDraft}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
-      const base=baseUrl(req); const store=whatsapp.ensureStore(lib0);
+      const isDemo=!auth.signedIn;
+      if(isDemo&&body.demo!==true) requireSignedIn(auth);
+      if(!isDemo&&!plan0.whatsapp) throw new Error(`whatsappDraft needs a higher plan — ${plan0.name} does not include it. Upgrade or choose another tool.`);
+      if(!isDemo&&scale.ensureBilling(lib0).balance<scale.CREDIT_COSTS.whatsappDraft) throw new Error(`Not enough credits: whatsappDraft costs ${scale.CREDIT_COSTS.whatsappDraft}, you have ${scale.ensureBilling(lib0).balance}. Buy a credit pack or upgrade.`);
+      const base=baseUrl(req); const store=isDemo?whatsapp.ensureStore({apps:[],activeId:null}):whatsapp.ensureStore(lib0);
       const result=await whatsapp.processInbound(store,{
         text:body.message||body.text||'How can we help?',from:body.from||body.phone,name:body.name,
         provider:body.provider,amountMinor:body.amountMinor?Math.round(Number(body.amountMinor)):undefined,
@@ -398,14 +473,14 @@ const server = http.createServer(async (req,res)=>{
         connectedAccountId:body.connectedAccountId,paystackSubaccount:body.paystackSubaccount,
         createPaymentLink:Boolean(body.createPaymentLink),
         successUrl:base+'/app',cancelUrl:base+'/app'});
-      let entry; const state=memory.update(s=>{ const lib=library(s,key); entry=body.demo?{action:'whatsappDraft',cost:0,demo:true}:scale.charge(lib,'whatsappDraft'); lib.whatsapp=store; });
+      let entry; const state=isDemo?memory.load():memory.update(s=>{ const lib=library(s,key); entry=scale.charge(lib,'whatsappDraft'); lib.whatsapp=store; }); if(isDemo)entry={action:'whatsappDraft',cost:0,demo:true};
       return json(res,200,{status:result.draft.status,draft:result.draft.body,draftId:result.draft.id,
         intent:result.classified.intent,confidence:result.classified.confidence,signals:result.classified.signals,
-        entities:result.classified.entities,crm:result.crm,paymentLink:result.paymentLink,
+        entities:result.classified.entities,crm:isDemo?{demo:true}:result.crm,paymentLink:isDemo?null:result.paymentLink,
         note:result.draft.status==='quarantined'?'Quarantined: injected send instruction detected — nothing sent.'
           :'Draft only — nothing sent. Approve it to send via WhatsApp (setup_required until WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set).',
         charge:entry,billing:scale.billingState(library(state,key))}); }
-    if(url.pathname==='/api/whatsapp/approve'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/whatsapp/approve'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
       const store=whatsapp.ensureStore(library(memory.load(),key));
       whatsapp.approveDraft(store,body.draftId||body.id,body.actor||'owner');
       const {draft,send}=await whatsapp.sendApprovedDraft(store,body.draftId||body.id);
@@ -413,12 +488,12 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,{draft,send,note:send.status==='sent'?'Approved and sent via Meta Graph API.'
         :send.status==='setup_required'?'Approved — send is setup_required until WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set. Nothing was sent.'
         :'Approved — nothing was sent.'}); }
-    if(url.pathname==='/api/whatsapp/send'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/whatsapp/send'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
       const store=whatsapp.ensureStore(library(memory.load(),key));
       const {draft,send}=await whatsapp.sendApprovedDraft(store,body.draftId||body.id);
       memory.update(s=>{ library(s,key).whatsapp=store; });
       return json(res,200,{draft,send}); }
-    if(url.pathname==='/api/whatsapp/reject'&&req.method==='POST'){ const body=await readBody(req); const key=userKey(req,body);
+    if(url.pathname==='/api/whatsapp/reject'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
       const store=whatsapp.ensureStore(library(memory.load(),key));
       const draft=whatsapp.rejectDraft(store,body.draftId||body.id,body.actor||'owner');
       memory.update(s=>{ library(s,key).whatsapp=store; });
@@ -435,9 +510,9 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,{ok:true,joined,count,note:'You are on the list. We will email you when your plan opens.'});
     }
     if(url.pathname==='/api/genesis/select'&&req.method==='POST'){
-      const body=await readBody(req); const key=userKey(req,body);
+      const body=await readBody(req); 
       const state=memory.update(s=>{ const lib=library(s,key); findOwned(lib,body.appId); lib.activeId=body.appId; });
-      return json(res,200,publicState(req,state,key));
+      return json(res,200,publicState(req,state,key,auth));
     }
     const pubMatch=url.pathname.match(/^\/a\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/i);
     if(pubMatch&&req.method==='GET'){
@@ -467,7 +542,7 @@ const server = http.createServer(async (req,res)=>{
       'cache-control':['.html','.css','.js'].includes(ext)?'no-cache, must-revalidate':'public, max-age=86400',
       'content-length':buf.length});
     return res.end(buf);
-  }catch(e){ return json(res,400,{error:e.message}); }
+  }catch(e){ return json(res,e.statusCode||400,{error:e.message}); }
 });
 process.on('unhandledRejection',e=>console.error('GENESIS unhandledRejection:',e&&e.name||'error'));
 /* Graceful shutdown: Railway sends SIGTERM on every redeploy/variable

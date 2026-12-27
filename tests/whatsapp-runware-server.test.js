@@ -16,6 +16,9 @@ for (const name of [
   'PAYSTACK_SECRET_KEY', 'STRIPE_SECRET_KEY',
 ]) delete process.env[name];
 process.env.WHATSAPP_VERIFY_TOKEN = 'test_verify_token';
+process.env.WHATSAPP_OWNER_EMAIL='owner@example.com';
+for (const n of ['WORKOS_API_KEY','WORKOS_CLIENT_ID','WORKOS_CONNECTOR_URL']) delete process.env[n];
+let sessionCookie='';
 
 const { server } = require('../server');
 
@@ -29,9 +32,12 @@ test.after(() => server.close());
 async function call(method, pathname, body) {
   const res = await fetch(base + pathname, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(sessionCookie?{cookie:sessionCookie}:{}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  const setCookie = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  const sess = setCookie.find(c=>c.startsWith('genesis_session='));
+  if (sess) sessionCookie = sess.split(';')[0];
   const text = await res.text();
   let parsed = null;
   try { parsed = JSON.parse(text); } catch { /* plain-text challenge */ }
@@ -89,6 +95,10 @@ test('webhook POST classifies, records CRM, queues approval; approve labels setu
   assert.equal(posted.body.processed[0].paymentLink.checkoutUrl, null);
   const draftId = posted.body.processed[0].draftId;
 
+  const guestQueue = await call('GET', '/api/whatsapp/queue');
+  assert.equal(guestQueue.status, 401);
+  const signin = await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com' });
+  assert.equal(signin.body.user.signedIn, true);
   const queue = await call('GET', '/api/whatsapp/queue');
   assert.equal(queue.body.crm.length, 1);
   assert.equal(queue.body.crm[0].name, 'Ada');

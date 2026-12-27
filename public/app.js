@@ -4,7 +4,7 @@ const ic=(n,c='')=>`<svg class="icon ${c}" aria-hidden="true"><use href="#i-${n}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let apps=[],active=null,memory=null,pricing=[],query='',editingId=null;
 let providerState=null;
-let user=JSON.parse(localStorage.getItem('genesisUser')||'null');
+let user=null; /* server session is authoritative; no client user key */
 const EXAMPLES=[
  'An ecommerce website for my fashion store with shop, product pages, pricing, login, privacy, contact and my phone number',
  'A CRM for my freelance clients — remind me every Friday to chase invoices',
@@ -19,8 +19,8 @@ const EVOLVE=['Draft a follow-up','Remind me every Friday to review this','Deplo
 $('evolveChips').innerHTML=EVOLVE.map(e=>`<button class="chip" type="button">${esc(e)}</button>`).join('');
 document.querySelectorAll('#evolveChips .chip').forEach((c,i)=>c.onclick=()=>{$('command').value=EVOLVE[i];evolve();});
 
-async function api(path,body){ const r=await fetch(path,{method:body?'POST':'GET',
-  headers:{'content-type':'application/json',...(user?{'x-genesis-user':user.key}:{})},
+async function api(path,body){ const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',
+  headers:{'content-type':'application/json'},
   body:body?JSON.stringify(body):undefined});
   const d=await r.json(); if(!r.ok) throw new Error(d.error||'Something went wrong'); return d; }
 function visibleRecords(app){
@@ -320,7 +320,7 @@ async function downloadExport(format,btn){
   setPublishNote(`Preparing your ${format.toUpperCase()} export\u2026`);
   try{
     const r=await fetch(`/api/genesis/export?appId=${encodeURIComponent(active.id)}&format=${encodeURIComponent(format)}`,
-      {headers:user?{'x-genesis-user':user.key}:{}});
+      {credentials:'same-origin'});
     if(!r.ok){
       let msg='Export failed. Try again.';
       try{ const d=await r.json(); msg=d.error||msg; }
@@ -573,19 +573,21 @@ function renderAuth(){
     :`<button class="signinbtn" data-signin type="button">Sign in</button>`;
   $('authArea').innerHTML=html; $('authAreaMobile').innerHTML=html;
   document.querySelectorAll('[data-signin]').forEach(b=>b.onclick=()=>{$('authModal').hidden=false;$('authEmail').focus();});
-  document.querySelectorAll('#signOut').forEach(b=>b.onclick=async()=>{user=null;localStorage.removeItem('genesisUser');
-    renderAuth(); await loadState(); $('status').textContent='Signed out. Your private workspace remains protected.';});
+  document.querySelectorAll('#signOut').forEach(b=>b.onclick=async()=>{try{await api('/api/auth/signout',{});}catch(e){}
+    user=null; renderAuth(); await loadState(); $('status').textContent='Signed out. Private workspace locked — guest demo is separate.';});
 }
 $('authCancel').onclick=()=>{$('authModal').hidden=true;};
 $('authModal').addEventListener('click',e=>{if(e.target.id==='authModal')$('authModal').hidden=true;});
 $('authSubmit').onclick=async()=>{
   try{ const d=await api('/api/auth/signin',{name:$('authName').value,email:$('authEmail').value});
-    user={key:d.user.key,name:d.user.name,email:d.user.email};
-    localStorage.setItem('genesisUser',JSON.stringify(user));
+    if(d.requiresAuth&&d.authUrl){ $('authNote').textContent='Redirecting to WorkOS to verify your account…'; location.href=d.authUrl; return; }
+    user=d.user&&d.user.signedIn?{name:d.user.name,email:d.user.email}:null;
     $('authModal').hidden=true; renderAuth(); applyState(d);
     $('status').textContent=`Welcome back, ${user.name}. Your private workspace is ready.`;
   }catch(e){ $('authNote').textContent=e.message; } };
 function applyState(d){
+  if(d.user) user=d.user.signedIn?{name:d.user.name,email:d.user.email}:null;
+  renderAuth();
   setProviderState(d);
   apps=d.genesis.apps||[]; memory=d.memory; pricing=d.pricing||pricing; window.__scale=d; if(typeof renderScale==='function')renderScale(d);
   const a=apps.find(x=>x.id===d.genesis.activeId)||apps[0];
@@ -859,7 +861,7 @@ function applyGating(){
       ov.innerHTML=`<div class="lock-card"><span class="lock-badge">${ic('lock')}</span>
         <h3>${esc(title)}</h3><p>${esc(copy)}</p>
         <button class="primary" type="button" data-signin-open>Sign in to unlock${ic('arrow','sm')}</button>
-        <small>Free to start · No card required · Your demo work carries over</small></div>`;
+        <small>Free to start · No card required · Demo is separate from your private workspace</small></div>`;
       el.appendChild(ov);
     }
     if(!guest&&ov)ov.remove();
@@ -931,13 +933,13 @@ async function waSimulate(message){
     const d=await api('/api/whatsapp/inbound',{message,channel:'whatsapp',demo:!user});
     result={intent:d.intent||d.type||'WhatsApp message',
       draft:d.draft||d.reply||d.message||d.response||'',
-      crm:d.crm||d.crmAction||d.action||'Conversation logged to your CRM for approval',
+      crm:(typeof d.crm==='string'?d.crm:null)||d.crmAction||d.action||(user?'Conversation logged to your CRM for approval':'Demo draft only — nothing saved to a private CRM'),
       paymentLink:d.paymentLink||d.payment_link||null};
     source=d.status==='setup_required'?'Inbound received · WhatsApp not connected yet — draft preview':'Live inbound agent';
     if(!result.draft)throw new Error('empty draft');
   }catch(e1){
     try{
-      const d=await api('/api/whatsapp/draft',{message});
+      const d=await api('/api/whatsapp/draft',{message,demo:!user});
       const local=waLocalDraft(message);
       result={intent:local.intent,draft:d.draft||local.draft,crm:local.crm,paymentLink:null};
       source='Draft endpoint'+(d.note?' · '+d.note:'');
