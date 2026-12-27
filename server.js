@@ -99,9 +99,28 @@ function appResponse(req, state, key, app, extra={}){
   return { app:decorate(req,app), apps:decorateAll(req,lib.apps), memory:extractMemory(lib.apps), ...extra };
 }
 const webpCache=new Map();
+/* Asset version = content hash, injected into every HTML page as ?v=...
+   Root cause of "colour still white": styles.css/app.js were served
+   `public, max-age=86400` under a fixed URL, so phones kept the old
+   white stylesheet for up to 24h after each deploy. Versioned URLs +
+   no-cache on css/js/html make every deploy visible immediately. */
+const ASSET_VERSION=(()=>{ try{ const h=crypto.createHash('sha256');
+  for(const f of ['styles.css','app.js','site.js']) h.update(fs.readFileSync(path.join(PUBLIC,f)));
+  return h.digest('hex').slice(0,12); }catch{ return 'dev'; } })();
+function injectAssetVersion(body){
+  return String(body)
+    .replace(/(href=")styles\.css(")/g,`$1styles.css?v=${ASSET_VERSION}$2`)
+    .replace(/(src=")(app|site)\.js(")/g,`$1$2.js?v=${ASSET_VERSION}$3`);
+}
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,'http://localhost');
   try{
+    if(url.pathname==='/api/health'){ const ready=providerReadiness();
+      return json(res,200,{ok:true,service:'genesis',mode:'live',assetVersion:ASSET_VERSION,
+        uptimeSeconds:Math.round(process.uptime()),
+        providers:ready.providers,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
+        hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,whatsapp:ready.whatsapp,runware:ready.runware,
+        paymentModes:ready.paymentModes,readiness:ready.readiness}); }
     const s0=memory.load();
     const host=String(req.headers.host||'').split(':')[0].toLowerCase();
     if(host && !url.pathname.startsWith('/api/')){
@@ -109,11 +128,6 @@ const server = http.createServer(async (req,res)=>{
       if(hit && /^\/(?:[a-z0-9-]+)?\/?$/i.test(url.pathname))
         return html(res,200,hit.app.site?site.renderSiteHtml(hit.app,url.pathname.replace(/\//g,'')||'home',baseUrl(req)):publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
-    if(url.pathname==='/api/health'){ const ready=providerReadiness();
-      return json(res,200,{ok:true,service:'genesis',mode:'live',
-        providers:ready.providers,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,whatsapp:ready.whatsapp,runware:ready.runware,
-        paymentModes:ready.paymentModes,readiness:ready.readiness}); }
     if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
         envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
@@ -433,9 +447,9 @@ const server = http.createServer(async (req,res)=>{
       return html(res,200,hit.app.site?site.renderSiteHtml(hit.app,pubMatch[2]||'home',baseUrl(req)):publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
     if(url.pathname==='/'||url.pathname==='/landing.html')
-      return html(res,200,fs.readFileSync(path.join(PUBLIC,'landing.html'),'utf8'));
+      return html(res,200,injectAssetVersion(fs.readFileSync(path.join(PUBLIC,'landing.html'),'utf8')));
     if(url.pathname==='/app'||url.pathname==='/workspace')
-      return html(res,200,fs.readFileSync(path.join(PUBLIC,'index.html'),'utf8'));
+      return html(res,200,injectAssetVersion(fs.readFileSync(path.join(PUBLIC,'index.html'),'utf8')));
     const file=url.pathname.slice(1);
     const full=path.join(PUBLIC,path.normalize(file));
     if(!full.startsWith(PUBLIC)||!fs.existsSync(full)||fs.statSync(full).isDirectory()){
@@ -448,12 +462,30 @@ const server = http.createServer(async (req,res)=>{
       if(!webpCache.has(full)) webpCache.set(full,Buffer.from(buf.toString('utf8').trim(),'base64'));
       buf=webpCache.get(full);
     }
+    if(ext==='.html') buf=Buffer.from(injectAssetVersion(buf.toString('utf8')));
     res.writeHead(200,{'content-type':TYPES[ext]||'application/octet-stream',
-      'cache-control':ext==='.html'?'no-cache':'public, max-age=86400',
+      'cache-control':['.html','.css','.js'].includes(ext)?'no-cache, must-revalidate':'public, max-age=86400',
       'content-length':buf.length});
     return res.end(buf);
   }catch(e){ return json(res,400,{error:e.message}); }
 });
 process.on('unhandledRejection',e=>console.error('GENESIS unhandledRejection:',e&&e.name||'error'));
-if(require.main===module) server.listen(process.env.PORT||4173,()=>console.log(`GENESIS on http://localhost:${process.env.PORT||4173}`));
-module.exports={server,memory};
+/* Graceful shutdown: Railway sends SIGTERM on every redeploy/variable
+   change. Without a handler the process dies abruptly and Railway
+   reports the old deployment as crashed (the crash notifications
+   Princeflexzy kept getting while the site itself stayed up).
+   Close cleanly and exit 0 so redeploys are not crashes. */
+let shuttingDown=false;
+function gracefulShutdown(signal){
+  if(shuttingDown) return; shuttingDown=true;
+  console.log(`GENESIS ${signal} received — shutting down cleanly`);
+  const force=setTimeout(()=>process.exit(0),8000); force.unref();
+  try{ server.closeIdleConnections&&server.closeIdleConnections(); }catch{}
+  server.close(()=>process.exit(0));
+}
+if(require.main===module){
+  process.on('SIGTERM',()=>gracefulShutdown('SIGTERM'));
+  process.on('SIGINT',()=>gracefulShutdown('SIGINT'));
+  server.listen(process.env.PORT||4173,()=>console.log(`GENESIS on http://localhost:${process.env.PORT||4173} assets=${ASSET_VERSION}`));
+}
+module.exports={server,memory,ASSET_VERSION,injectAssetVersion,gracefulShutdown};
