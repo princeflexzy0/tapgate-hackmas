@@ -212,6 +212,83 @@ test('connector URL overrides direct LLM credentials; errors and timeouts fall b
   );
 });
 
+test('LLM routing: Gemini first in auto, dead-credit provider falls through to the next, errors surfaced', async () => {
+  // Both keys set, Gemini out of credit -> OpenAI must answer, not deterministic.
+  const chain = captureFetch(async (url) => {
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return fakeResponse({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'quota gone for key test-google-secret' } }, 429);
+    }
+    return fakeResponse({ choices: [{ message: { content: specJson } }] });
+  });
+  const routed = await llmGenerateSpec('Build a client CRM', {
+    env: { GEMINI_API_KEY: 'test-google-secret', OPENAI_API_KEY: 'test-openai-secret' },
+    fetch: chain.fetch,
+  });
+  assert.equal(routed.provider, 'openai');
+  assert.equal(routed.fallback, false);
+  assert.equal(routed.attempts.length, 2);
+  assert.equal(routed.attempts[0].provider, 'gemini');
+  assert.equal(routed.attempts[0].ok, false);
+  assert.equal(routed.attempts[0].error.reason, 'out_of_credit');
+  assert.equal(routed.attempts[0].error.status, 429);
+  assert.equal(routed.attempts[1].provider, 'openai');
+  assert.equal(routed.attempts[1].ok, true);
+  assert.match(routed.note, /gemini failed/);
+  assert.equal(JSON.stringify(routed).includes('test-google-secret'), false);
+  assert.equal(JSON.stringify(routed).includes('test-openai-secret'), false);
+
+  // Auto with both healthy picks Gemini first.
+  const healthy = captureFetch(async () => fakeResponse({
+    candidates: [{ content: { parts: [{ text: specJson }] } }],
+  }));
+  const first = await llmGenerateSpec('Build a client CRM', {
+    env: { GEMINI_API_KEY: 'test-google-secret', OPENAI_API_KEY: 'test-openai-secret' },
+    fetch: healthy.fetch,
+  });
+  assert.equal(first.provider, 'gemini');
+  assert.equal(first.attempts.length, 1);
+
+  // Every configured provider failing surfaces all attempts on the fallback.
+  const dead = captureFetch(async (url) => (url.includes('generativelanguage')
+    ? fakeResponse({ error: { status: 'RESOURCE_EXHAUSTED' } }, 429)
+    : fakeResponse({ error: { code: 'insufficient_quota', type: 'insufficient_quota' } }, 429)));
+  const fallback = await llmGenerateSpec('Build a client CRM', {
+    env: { GEMINI_API_KEY: 'test-google-secret', OPENAI_API_KEY: 'test-openai-secret' },
+    fetch: dead.fetch,
+  });
+  assert.equal(fallback.provider, 'deterministic-fallback');
+  assert.equal(fallback.fallbackReason, 'provider_error');
+  assert.deepEqual(fallback.attemptedProviders, ['gemini', 'openai']);
+  assert.equal(fallback.attempts.every((a) => a.ok === false && a.error.reason === 'out_of_credit'), true);
+  assert.equal(fallback.error.reason, 'out_of_credit');
+});
+
+test('verifyProviders pings each LLM for credit and reads Deepgram balance, secret-free', async () => {
+  const env = {
+    GEMINI_API_KEY: 'test-google-secret',
+    OPENAI_API_KEY: 'test-openai-secret',
+    DEEPGRAM_API_KEY: 'test-deepgram-secret',
+  };
+  const { fetch } = captureFetch(async (url) => {
+    if (url.includes('generativelanguage')) return fakeResponse({ candidates: [{ content: { parts: [{ text: 'p' }] } }] });
+    if (url.includes('api.openai.com')) return fakeResponse({ error: { code: 'insufficient_quota' } }, 429);
+    if (url.endsWith('/projects')) return fakeResponse({ projects: [{ project_id: 'proj-1' }] });
+    if (url.endsWith('/balances')) return fakeResponse({ balances: [{ amount: 12.5, units: 'USD' }] });
+    return fakeResponse({ error: 'unexpected ' + url }, 404);
+  });
+  const checks = await verifyProviders({ env, fetch });
+  assert.equal(checks.llm.ok, true);
+  assert.equal(checks.llm.routedProvider, 'gemini');
+  assert.deepEqual(checks.llm.routingOrder, ['gemini', 'openai']);
+  assert.equal(checks.llm.providers.gemini.ok, true);
+  assert.equal(checks.llm.providers.gemini.creditProven, true);
+  assert.equal(checks.llm.providers.openai.ok, false);
+  assert.equal(checks.llm.providers.openai.error.reason, 'out_of_credit');
+  assert.equal(checks.deepgram.ok, true);
+  assert.deepEqual(checks.deepgram.balances, [{ amount: 12.5, units: 'USD' }]);
+  assert.equal(JSON.stringify(checks).includes('secret'), false);
+});
+
 test('transcribeAudio calls Deepgram directly and falls back without losing a typed transcript', async () => {
   const { calls, fetch } = captureFetch(async () => fakeResponse({
     results: { channels: [{ alternatives: [{ transcript: 'Build a planner', confidence: 0.97 }] }] },

@@ -210,7 +210,7 @@ const server = http.createServer(async (req,res)=>{
     if(url.pathname==='/api/providers/verify'&&req.method==='POST'){ requireSignedIn(auth);
       const checks=await providers.verifyProviders();
       return json(res,200,{ok:Object.values(checks).every(c=>!c.configured||c.ok),checks,
-        note:'Harmless identity/list/token-exchange reads only. No secret values returned.'}); }
+        note:'Identity/list reads, Deepgram project/balance, and a one-token ping per configured LLM (proves key + credit, fraction of a cent). No secret values returned.'}); }
     if(url.pathname==='/api/state'&&req.method==='GET') return json(res,200,publicState(req,s0,key,auth));
     if(url.pathname==='/api/auth/signin'&&req.method==='POST'){
       const body=await readBody(req);
@@ -260,7 +260,7 @@ const server = http.createServer(async (req,res)=>{
       const isBusinessBox=/business-in-a-box|complete business|whole business/i.test(prompt||'');
       const lib0=library(memory.load(),key); if(scale.planById(scale.ensureBilling(lib0).plan).appLimit && lib0.apps.length>=scale.planById(scale.ensureBilling(lib0).plan).appLimit) throw new Error('Free plan includes 3 living apps — upgrade to create more.');
       const [spec,similar,owner]=await Promise.all([
-        providers.llmGenerateSpec(prompt).catch(()=>null),
+        providers.llmGenerateSpec(prompt).catch((e)=>({provider:'deterministic-fallback',model:null,mode:'deterministic',fallback:true,fallbackReason:'provider_error',attempts:[],error:{code:e?.code||'provider_error',message:'AI model request failed',...(e?.status?{status:e.status}:{})}})),
         providers.pineconeSearch({kind:body.kind||'app',text:prompt}).catch(()=>null),
         providers.workosVerify({actor:key}).catch(()=>null)]);
       const specData=spec?.spec||spec||{};
@@ -284,7 +284,10 @@ const server = http.createServer(async (req,res)=>{
         providers.pineconeUpsert({id:app.id,text:`${app.title} ${app.kindLabel} ${prompt}`,metadata:{kind:app.kind,slug:app.slug}}).catch(()=>null)]);
       const state=memory.update(s=>{ const lib=library(s,key); scale.charge(lib,isBusinessBox?'businessBox':'generate'); lib.apps=[app,...lib.apps].slice(0,100); lib.activeId=app.id;
         s.audit=[...(s.audit||[]),{event:'genesis_created',appId:app.id,kind:app.kind,user:key,at:new Date().toISOString()}].slice(-50); });
-      return json(res,200,appResponse(req,state,key,app,{heard,spec:specData,connectors:{similar,owner,saved,indexed,status:configStatus()}}));
+      const llm={provider:spec?.provider||'deterministic-fallback',model:spec?.model||null,mode:spec?.mode||'deterministic',
+        fallback:spec?.fallback!==false,fallbackReason:spec?.fallbackReason||null,attempts:spec?.attempts||[],
+        ...(spec?.note?{note:spec.note}:{}),...(spec?.error?{error:spec.error}:{})};
+      return json(res,200,appResponse(req,state,key,app,{heard,spec:specData,llm,connectors:{similar,owner,saved,indexed,status:configStatus()}}));
     }
     if(url.pathname==='/api/genesis/evolve'&&req.method==='POST'){
       const body=await readBody(req); let out;

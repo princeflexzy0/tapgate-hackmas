@@ -20,6 +20,7 @@
 const crypto = require('node:crypto');
 const {
   DEFAULT_LLM_MODELS,
+  LLM_PROVIDERS,
   configStatus,
   loadConfig,
   normalizeLlmProvider,
@@ -62,11 +63,45 @@ function shouldThrow(deps = {}) {
   return deps.throwOnError === true || deps.fallback === false;
 }
 
+/**
+ * Classify a provider HTTP failure into a plain, secret-free reason.
+ * Raw provider messages are never surfaced: an invalid-key message can echo
+ * a masked fragment of the key. Only the provider's error code (a stable
+ * machine label like `insufficient_quota`) is mapped to friendly text.
+ */
+function classifyProviderError(error) {
+  const data = error && error.data;
+  const rawCode = [data?.error?.code, data?.error?.status, data?.code, data?.status]
+    .filter((value) => value !== undefined && value !== null)
+    .join(' ')
+    .toLowerCase();
+  const rawType = String(data?.error?.type || '').toLowerCase();
+  const haystack = `${rawCode} ${rawType}`;
+  if (/insufficient_quota|quota|billing|credit|payment|resource_exhausted/.test(haystack)) {
+    return { reason: 'out_of_credit', message: 'Provider is out of credit/quota — top up or check billing' };
+  }
+  if (/invalid_api_key|api_key_invalid|authentication|unauthorized|permission_denied|invalid x-api-key/.test(haystack) || error?.status === 401 || error?.status === 403) {
+    return { reason: 'key_rejected', message: 'Provider rejected the API key — check the key is valid and enabled' };
+  }
+  if (/rate_limit|too_many_requests/.test(haystack) || error?.status === 429) {
+    return { reason: 'rate_limited', message: 'Provider rate limit hit — try again shortly' };
+  }
+  if (/model_not_found|not_found|invalid_model/.test(haystack) || error?.status === 404) {
+    return { reason: 'model_unavailable', message: 'Configured model is not available for this key — check GENESIS_LLM_MODEL' };
+  }
+  if (error?.status >= 500) {
+    return { reason: 'provider_down', message: 'Provider returned a server error — try again shortly' };
+  }
+  return null;
+}
+
 function errorInfo(error) {
   if (error instanceof ProviderError) {
+    const classified = error.code === 'http_error' ? classifyProviderError(error) : null;
     return {
       code: error.code,
-      message: error.message,
+      message: classified ? `${error.message}: ${classified.message}` : error.message,
+      ...(classified ? { reason: classified.reason } : {}),
       ...(error.status ? { status: error.status } : {}),
     };
   }
@@ -340,8 +375,12 @@ function llmFallback(prompt, details = {}) {
 /**
  * Generate a GENESIS app spec from a prompt.
  * Returns the spec fields at top level and under `spec`, plus provider
- * metadata. Unconfigured/failed providers return a deterministic spec that
- * is explicitly labelled mock/deterministic.
+ * metadata. Routing walks every configured provider (Gemini -> OpenAI ->
+ * Anthropic in auto mode; an explicitly requested provider goes first, the
+ * rest still follow) so one dead/out-of-credit key never silently drops to
+ * the deterministic builder. Every attempt is surfaced in `attempts` with a
+ * classified, secret-free error; only when all configured providers fail (or
+ * none is configured) is the labelled deterministic fallback returned.
  */
 async function llmGenerateSpec(promptOrInput, deps = {}) {
   const input = typeof promptOrInput === 'string' ? { prompt: promptOrInput } : (promptOrInput || {});
@@ -350,63 +389,87 @@ async function llmGenerateSpec(promptOrInput, deps = {}) {
 
   const config = resolveConfig(deps);
   const requested = normalizeLlmProvider(deps.provider || input.provider || config.llm.requestedProvider);
-  const provider = requested === 'auto' ? config.llm.provider : requested;
 
-  if (provider === 'deterministic') {
-    return llmFallback(prompt, { fallbackReason: 'not_configured' });
+  if (requested === 'deterministic' || config.llm.provider === 'deterministic') {
+    return llmFallback(prompt, { fallbackReason: 'not_configured', attempts: [] });
   }
 
-  const model = deps.model || input.model
-    || (provider === config.llm.provider ? config.llm.model : DEFAULT_LLM_MODELS[provider]);
-  const connectorUrl = deps.connectorUrl || config.llm.connectorUrls[provider] || config.llm.connectorUrls.generic;
-  const apiKey = config.llm.apiKeys[provider];
+  const configured = (provider) => Boolean(
+    config.llm.apiKeys[provider] || config.llm.connectorUrls[provider],
+  );
+  const first = requested === 'auto' ? config.llm.provider : requested;
+  const order = [first, ...LLM_PROVIDERS.filter((provider) => provider !== first)]
+    .filter((provider, index) => index === 0 || configured(provider));
 
-  if (!connectorUrl && !apiKey) {
-    return llmFallback(prompt, {
-      attemptedProvider: provider,
-      fallbackReason: 'not_configured',
-    });
-  }
+  const attempts = [];
+  let lastError = null;
 
-  try {
-    let raw;
-    let mode;
-    let connectorMock = false;
-    let connectorDeterministic = false;
-    if (connectorUrl) {
-      const data = await connectorCall('llm', 'llm.generate_spec', connectorUrl, {
-        prompt,
-        provider,
-        model,
-        instruction: llmInstruction(prompt),
-      }, deps, config);
-      raw = data.spec || data.output || data.text || data.content || data;
-      connectorMock = data.mock === true;
-      connectorDeterministic = data.deterministic === true;
-      mode = 'connector';
-    } else {
-      raw = await callLlmApi(provider, prompt, model, config, deps);
-      mode = 'api';
+  for (const [index, provider] of order.entries()) {
+    // A caller-supplied model name is provider-specific: first candidate only.
+    const model = (index === 0 && (deps.model || input.model))
+      || (provider === config.llm.provider ? config.llm.model : DEFAULT_LLM_MODELS[provider]);
+    // The generic connector brokers one provider; do not replay it per candidate.
+    const connectorUrl = (index === 0 && deps.connectorUrl)
+      || config.llm.connectorUrls[provider]
+      || (index === 0 ? config.llm.connectorUrls.generic : undefined);
+    const apiKey = config.llm.apiKeys[provider];
+
+    if (!connectorUrl && !apiKey) {
+      attempts.push({ provider, model, ok: false, error: { code: 'not_configured', message: `${provider} is not configured` } });
+      continue;
     }
-    const spec = normalizeSpec(parseJsonText(raw), prompt);
-    return {
-      ...spec,
-      spec,
-      provider: mode === 'connector' ? `${provider}-connector` : provider,
-      model,
-      mock: connectorMock,
-      deterministic: connectorDeterministic,
-      mode,
-      fallback: false,
-    };
-  } catch (error) {
-    if (shouldThrow(deps)) throw error;
-    return llmFallback(prompt, {
-      attemptedProvider: provider,
-      fallbackReason: 'provider_error',
-      error: errorInfo(error),
-    });
+
+    try {
+      let raw;
+      let mode;
+      let connectorMock = false;
+      let connectorDeterministic = false;
+      if (connectorUrl) {
+        const data = await connectorCall('llm', 'llm.generate_spec', connectorUrl, {
+          prompt,
+          provider,
+          model,
+          instruction: llmInstruction(prompt),
+        }, deps, config);
+        raw = data.spec || data.output || data.text || data.content || data;
+        connectorMock = data.mock === true;
+        connectorDeterministic = data.deterministic === true;
+        mode = 'connector';
+      } else {
+        raw = await callLlmApi(provider, prompt, model, config, deps);
+        mode = 'api';
+      }
+      const spec = normalizeSpec(parseJsonText(raw), prompt);
+      attempts.push({ provider, model, ok: true, mode });
+      return {
+        ...spec,
+        spec,
+        provider: mode === 'connector' ? `${provider}-connector` : provider,
+        model,
+        mock: connectorMock,
+        deterministic: connectorDeterministic,
+        mode,
+        fallback: false,
+        attempts,
+        ...(attempts.length > 1
+          ? { routedFrom: attempts[0].provider, note: `${attempts[0].provider} failed (${attempts[0].error?.reason || attempts[0].error?.code || 'error'}); ${provider} answered` }
+          : {}),
+      };
+    } catch (error) {
+      lastError = error;
+      attempts.push({ provider, model, ok: false, error: errorInfo(error) });
+    }
   }
+
+  if (lastError && shouldThrow(deps)) throw lastError;
+  const anyConfigured = attempts.some((attempt) => attempt.error?.code !== 'not_configured');
+  return llmFallback(prompt, {
+    attemptedProvider: first,
+    attemptedProviders: attempts.map((attempt) => attempt.provider),
+    attempts,
+    fallbackReason: anyConfigured ? 'provider_error' : 'not_configured',
+    ...(lastError ? { error: errorInfo(lastError) } : {}),
+  });
 }
 
 /* ------------------------------------------------------------- Deepgram -- */
@@ -1291,8 +1354,35 @@ function status(depsOrEnv = {}) {
   return configStatus(depsOrEnv || {});
 }
 
-/** Harmless live verification: token exchange / list / identity reads only.
- *  Returns booleans + status codes, never secret values. */
+/** One-token ping per LLM provider: proves the key works AND has credit
+ *  (a models-list read succeeds even on an empty balance). Cost is a
+ *  fraction of a cent; the endpoint that calls this is signed-in only. */
+async function llmPing(provider, config, deps) {
+  const model = provider === config.llm.provider ? config.llm.model : DEFAULT_LLM_MODELS[provider];
+  if (provider === 'openai') {
+    await requestJson('OpenAI', `${config.llm.baseUrls.openai}/chat/completions`,
+      jsonInit('POST', { authorization: `Bearer ${config.llm.apiKeys.openai}` }, {
+        model, max_tokens: 1, messages: [{ role: 'user', content: 'ping' }],
+      }), deps, config);
+  } else if (provider === 'gemini') {
+    await requestJson('Gemini', `${config.llm.baseUrls.gemini}/models/${encodeURIComponent(model)}:generateContent`,
+      jsonInit('POST', { 'x-goog-api-key': config.llm.apiKeys.gemini }, {
+        contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+        generationConfig: { maxOutputTokens: 1 },
+      }), deps, config);
+  } else {
+    await requestJson('Anthropic', `${config.llm.baseUrls.anthropic}/messages`,
+      jsonInit('POST', { 'x-api-key': config.llm.apiKeys.anthropic, 'anthropic-version': '2023-06-01' }, {
+        model, max_tokens: 1, messages: [{ role: 'user', content: 'ping' }],
+      }), deps, config);
+  }
+  return { provider, model, mode: 'api', creditProven: true };
+}
+
+/** Live verification: identity/list reads plus a one-token LLM ping and a
+ *  Deepgram project/balance read, so "configured" is separated from
+ *  "actually working with credit". Returns booleans, classified errors and
+ *  (Deepgram) balance amounts — never secret values. */
 async function verifyProviders(deps = {}) {
   const config = resolveConfig(deps);
   const out = {};
@@ -1301,6 +1391,44 @@ async function verifyProviders(deps = {}) {
     try { out[id] = { configured: true, ok: true, ...(await fn()) }; }
     catch (e) { out[id] = { configured: true, ok: false, error: errorInfo(e) }; }
   };
+  // LLM: test every configured provider, not just the routed one, so a dead
+  // primary key is visible even when the fallback chain covers for it.
+  const llmProviders = {};
+  for (const provider of LLM_PROVIDERS) {
+    if (!config.llm.apiKeys[provider]) {
+      llmProviders[provider] = { configured: false, ok: false, note: 'not configured' };
+      continue;
+    }
+    try {
+      llmProviders[provider] = { configured: true, ok: true, ...(await llmPing(provider, config, deps)) };
+    } catch (e) {
+      llmProviders[provider] = { configured: true, ok: false, provider, error: errorInfo(e) };
+    }
+  }
+  const llmConfigured = LLM_PROVIDERS.filter((provider) => config.llm.apiKeys[provider]);
+  out.llm = {
+    configured: llmConfigured.length > 0,
+    ok: llmConfigured.some((provider) => llmProviders[provider].ok),
+    routedProvider: config.llm.provider,
+    routingOrder: llmConfigured,
+    providers: llmProviders,
+    ...(llmConfigured.length ? {} : { note: 'not configured' }),
+  };
+  await attempt('deepgram', Boolean(config.deepgram.apiKey), async () => {
+    const headers = { authorization: `Token ${config.deepgram.apiKey}`, accept: 'application/json' };
+    const data = await requestJson('Deepgram', `${config.deepgram.baseUrl}/projects`, { method: 'GET', headers }, deps, config);
+    const projects = Array.isArray(data?.projects) ? data.projects : [];
+    let balances = null;
+    const projectId = projects[0]?.project_id;
+    if (projectId) {
+      try {
+        const bal = await requestJson('Deepgram', `${config.deepgram.baseUrl}/projects/${encodeURIComponent(projectId)}/balances`, { method: 'GET', headers }, deps, config);
+        balances = (Array.isArray(bal?.balances) ? bal.balances : [])
+          .map((entry) => ({ amount: entry?.amount ?? null, units: entry?.units || null }));
+      } catch { balances = null; }
+    }
+    return { mode: 'api', model: config.deepgram.model, projectCount: projects.length, balances };
+  });
   await attempt('box', boxConfigured(config), async () => {
     const token = await boxAccessToken(config, deps);
     const me = await requestJson('Box', `${config.box.apiBaseUrl}/users/me`, {

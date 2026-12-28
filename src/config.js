@@ -11,7 +11,11 @@
  */
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-const LLM_PROVIDERS = Object.freeze(['openai', 'gemini', 'anthropic']);
+// Auto-routing order: Gemini first (owner's primary key/credit), then OpenAI,
+// then Anthropic. llmGenerateSpec walks this list, so one provider being out
+// of credit never silently drops GENESIS to the deterministic builder while
+// another configured provider could have answered.
+const LLM_PROVIDERS = Object.freeze(['gemini', 'openai', 'anthropic']);
 const DEFAULT_LLM_MODELS = Object.freeze({
   openai: 'gpt-4o-mini',
   gemini: 'gemini-2.0-flash',
@@ -210,6 +214,7 @@ function configStatus(envOrConfig = process.env) {
       requestedProvider: config.llm.requestedProvider,
       model: config.llm.model || null,
       mode: modeFor(llmConnectorConfigured, llmApiConfigured, 'deterministic'),
+      routingOrder: LLM_PROVIDERS.filter((provider) => llmProviders[provider].configured),
       providers: llmProviders,
     },
     deepgram: {

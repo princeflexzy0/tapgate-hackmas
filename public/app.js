@@ -506,7 +506,11 @@ async function create(){
   try{ const d=await api('/api/genesis/generate',{prompt}); apps=d.apps; query=''; editingId=null;
     const st=await api('/api/state'); memory=st.memory;
     renderApp(d.app);
-    $('status').textContent='Your app is ready. Use it, edit it, or tell GENESIS what to change.';
+    const llm=d.llm||{};
+    const llmName={gemini:'Gemini',openai:'OpenAI',anthropic:'Claude'}[String(llm.provider||'').replace('-connector','')];
+    $('status').textContent=llm.fallback
+      ? `Your app is ready — built by the built-in builder (AI model unavailable${llm.error?.reason?': '+llm.error.reason.replace(/_/g,' '):''}). Use it, edit it, or tell GENESIS what to change.`
+      : `Your app is ready${llmName?' — designed by '+llmName:''}${llm.note?' ('+llm.note+')':''}. Use it, edit it, or tell GENESIS what to change.`;
     $('stage').scrollIntoView({behavior:'smooth'});
   }catch(e){ $('status').textContent=e.message; } finally{ $('create').disabled=false; }
 }
