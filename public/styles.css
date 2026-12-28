@@ -276,6 +276,10 @@ input::placeholder{color:var(--faint)}
 .sheet input{margin-bottom:14px}
 .sheet .primary{width:100%;height:42px}
 .sheet .ghost{width:100%;margin-top:9px;height:42px}
+.auth-toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:4px;margin:0 0 18px}
+.auth-toggle button{height:36px;border-radius:7px;font-weight:650;font-size:13.5px;color:var(--muted);background:transparent}
+.auth-toggle button.on{background:var(--ink);color:#fff}
+.signinlink{margin-left:10px;font-weight:600;font-size:13.5px;color:var(--ink);background:transparent}
 .workos{display:flex;gap:7px;align-items:center;justify-content:center;color:var(--faint);
   font-size:12px;font-weight:550;margin-top:18px}
 .workos .icon{width:14px;height:14px}

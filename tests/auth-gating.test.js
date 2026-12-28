@@ -121,3 +121,17 @@ test('signed-in session opens private workspace; sign-out locks it again', async
   const locked = await call(u, 'POST', '/api/genesis/publish', { appId });
   assert.equal(locked.status, 401);
 });
+
+test('account creation is discoverable and sends WorkOS sign-up mode', async () => {
+  const fs2 = require('node:fs'); const path2 = require('node:path');
+  const read = f => fs2.readFileSync(path2.join(__dirname, '..', f), 'utf8');
+  assert.match(read('public/index.html'), /data-auth-toggle="sign-up"[^>]*>Create account/);
+  assert.match(read('public/app.js'), /mode:authMode/);
+  assert.match(read('public/app.js'), /authMode==='sign-up'\?'Redirecting to WorkOS to create your account/);
+  assert.match(read('public/landing.html'), /\/app\?auth=sign-up/);
+  assert.match(read('public/landing.html'), /\/app\?auth=sign-in/);
+  // Fallback (no WorkOS) sign-up creates the private session account.
+  const u = jar();
+  const up = await call(u, 'POST', '/api/auth/signin', { name: 'New User', email: 'new@example.com', mode: 'sign-up' });
+  assert.equal(up.status, 200); assert.equal(up.body.user.signedIn, true); assert.ok(u.has('genesis_session'));
+});

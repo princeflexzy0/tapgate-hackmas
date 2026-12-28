@@ -570,20 +570,30 @@ $('mic').onclick=async()=>{
 function renderAuth(){
   const html=user
     ?`<span class="userchip"><span class="avatar">${esc((user.name||'G')[0].toUpperCase())}</span>${esc(user.name)}<button id="signOut" type="button">Sign out</button></span>`
-    :`<button class="signinbtn" data-signin type="button">Sign in</button>`;
+    :`<button class="signinbtn" data-signin data-auth-mode="sign-up" type="button">Create account</button><button class="signinlink" data-signin data-auth-mode="sign-in" type="button">Sign in</button>`;
   $('authArea').innerHTML=html; $('authAreaMobile').innerHTML=html;
-  document.querySelectorAll('[data-signin]').forEach(b=>b.onclick=()=>{$('authModal').hidden=false;$('authEmail').focus();});
+  document.querySelectorAll('[data-signin]').forEach(b=>b.onclick=()=>openAuth(b.dataset.authMode||'sign-in'));
   document.querySelectorAll('#signOut').forEach(b=>b.onclick=async()=>{try{await api('/api/auth/signout',{});}catch(e){}
     user=null; renderAuth(); await loadState(); $('status').textContent='Signed out. Private workspace locked — guest demo is separate.';});
 }
+let authMode='sign-up';
+function setAuthMode(mode){ authMode=mode==='sign-in'?'sign-in':'sign-up';
+  const up=authMode==='sign-up';
+  $('authTitle').textContent=up?'Create your GENESIS account':'Sign in to GENESIS';
+  $('authIntro').textContent=up?'Free to start. Your private workspace, apps, memory and approvals — no password, WorkOS verifies your email.':'Open your private workspace, apps, memory and approvals.';
+  $('authSubmitLabel').textContent=up?'Create account':'Sign in';
+  document.querySelectorAll('[data-auth-toggle]').forEach(b=>{const on=b.dataset.authToggle===authMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  $('authNote').textContent=''; }
+document.querySelectorAll('[data-auth-toggle]').forEach(b=>b.onclick=()=>setAuthMode(b.dataset.authToggle));
+setAuthMode('sign-up');
 $('authCancel').onclick=()=>{$('authModal').hidden=true;};
 $('authModal').addEventListener('click',e=>{if(e.target.id==='authModal')$('authModal').hidden=true;});
 $('authSubmit').onclick=async()=>{
-  try{ const d=await api('/api/auth/signin',{name:$('authName').value,email:$('authEmail').value});
-    if(d.requiresAuth&&d.authUrl){ $('authNote').textContent='Redirecting to WorkOS to verify your account…'; location.href=d.authUrl; return; }
+  try{ const d=await api('/api/auth/signin',{name:$('authName').value,email:$('authEmail').value,mode:authMode});
+    if(d.requiresAuth&&d.authUrl){ $('authNote').textContent=authMode==='sign-up'?'Redirecting to WorkOS to create your account…':'Redirecting to WorkOS to verify your account…'; location.href=d.authUrl; return; }
     user=d.user&&d.user.signedIn?{name:d.user.name,email:d.user.email}:null;
     $('authModal').hidden=true; renderAuth(); applyState(d);
-    $('status').textContent=`Welcome back, ${user.name}. Your private workspace is ready.`;
+    $('status').textContent=`Welcome, ${user.name}. Your private workspace is ready.`;
   }catch(e){ $('authNote').textContent=e.message; } };
 function applyState(d){
   if(d.user) user=d.user.signedIn?{name:d.user.name,email:d.user.email}:null;
@@ -604,7 +614,9 @@ const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.t
 ['library','stage','publishPanel','memoryCard','approvalsAnchor','providersPanel'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
-(async()=>{ try{ await loadState(); }catch(e){ $('status').textContent=e.message; } })();
+(async()=>{ try{ await loadState(); const want=new URLSearchParams(location.search).get('auth');
+  if(!user&&(want==='sign-up'||want==='sign-in')){ openAuth(want); history.replaceState(null,'',location.pathname); }
+ }catch(e){ $('status').textContent=e.message; } })();
 /* ---------- Visual site editor + payments ---------- */
 let currentPage='home';
 const IMAGE_CHOICES=[
@@ -840,7 +852,7 @@ const LOCKED_PANELS=[
  ['memoryCard','What GENESIS knows',
   'People, organisations and places carry across your apps. Sign in so your memory is private to you.'],
 ];
-function openAuth(){ const m=$('authModal'); if(m){m.hidden=false; const e=$('authEmail'); if(e)e.focus();} }
+function openAuth(mode){ if(mode)setAuthMode(mode); const m=$('authModal'); if(m){m.hidden=false; const e=$('authEmail'); if(e)e.focus();} }
 function applyGating(){
   const guest=!user;
   document.body.classList.toggle('guest',guest);
@@ -860,7 +872,7 @@ function applyGating(){
       ov=document.createElement('div'); ov.className='lock-overlay';
       ov.innerHTML=`<div class="lock-card"><span class="lock-badge">${ic('lock')}</span>
         <h3>${esc(title)}</h3><p>${esc(copy)}</p>
-        <button class="primary" type="button" data-signin-open>Sign in to unlock${ic('arrow','sm')}</button>
+        <button class="primary" type="button" data-signin-open data-auth-mode="sign-up">Create free account to unlock${ic('arrow','sm')}</button>
         <small>Free to start · No card required · Demo is separate from your private workspace</small></div>`;
       el.appendChild(ov);
     }
@@ -874,7 +886,7 @@ function applyGating(){
       s.innerHTML=ic('lock','sm'); s.title='Unlocks after sign-in'; a.appendChild(s);
     }
   });
-  document.querySelectorAll('[data-signin-open]').forEach(b=>b.onclick=openAuth);
+  document.querySelectorAll('[data-signin-open]').forEach(b=>b.onclick=()=>openAuth(b.dataset.authMode||'sign-up'));
   const waMode=$('waMode'); if(waMode)waMode.textContent=guest?'Demo':'Signed in';
 }
 /* Re-run gating whenever auth state changes (sign-in / sign-out). */
