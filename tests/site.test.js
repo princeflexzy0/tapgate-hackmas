@@ -417,3 +417,10 @@ test('editor: brand-mark controls with logo URL + upload exist in public/app.js'
   assert.match(appJs, /readAsDataURL\(f\)/, 'logo upload uses the FileReader pattern');
   assert.match(appJs, /st\.brandMark=readBrandMark\(\)/, 'save persists the brand mark');
 });
+
+test('GENESIS contact email is the temporary Gmail on contact/legal/landing', () => {
+  for (const f of ['contact.html','privacy.html','refunds.html','security.html','landing.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+    assert.ok(html.includes('mailto:emmanuelatere44@gmail.com'), f + ' mailto');
+  }
+});
