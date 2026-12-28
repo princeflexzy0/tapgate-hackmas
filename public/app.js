@@ -804,7 +804,7 @@ function renderPayments(app){
   $('payGrid').innerHTML=`
    <div class="pay-card"><h3>Paystack <span class="setup-badge">Paystack only</span> ${modeBadge('paystack')}</h3>
     <p class="hint">${providerShape('paystack')&&providerShape('paystack').configured?'Platform Paystack key is configured.':'Platform Paystack key is not configured yet — checkout will show setup required until PAYSTACK_SECRET_KEY is set in the deployment.'}</p>
-    <p class="hint">Your Paystack subaccount receives the money in naira. International/dollar cards are converted by the customer bank. GENESIS commission is taken automatically per sale (transaction charge).</p>
+    <p class="hint">Your Paystack subaccount receives the money in naira. International/dollar cards are converted by the customer bank. GENESIS commission per sale by your plan — Free 10% · Personal 5% · Pro 4% · Team 3% — you keep the rest via automatic split.</p>
     <label>Subaccount code</label><input id="paySub" placeholder="ACCT_xxxxxxxx" value="${esc(pay.paystackSubaccount||'')}">
     <label>Currency</label><select id="payCur"><option selected>NGN</option></select>
     <button class="primary small" id="savePaystack" style="margin-top:10px">Use Paystack</button></div>`;
@@ -822,6 +822,7 @@ function renderScale(d){
    +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ${esc(p.displayLabel||('$'+p.priceUsd))}</button>`).join('')+'</div>'
    +'<p class="hint billing-note" id="billingNote" role="status" aria-live="polite"></p>'
    +subLine
+   +(b.sellerCommission?'<p class="hint"><b>Seller commission:</b> '+esc(b.sellerCommission.note)+'</p>':'')
    +'<p class="hint">Costs: create '+b.creditCosts.generate+' · business-in-a-box '+b.creditCosts.businessBox+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. '+esc(b.note||'Paystack only, card payment.')+'</p>'
    +(b.ledger.length?'<div class="ledger">'+b.ledger.slice(0,5).map(l=>`<span>${esc(l.action)} ${l.credits>0?'+':''}${l.credits}</span>`).join('')+'</div>':'');
   /* Plan/pack clicks are handled by one delegated listener below, so
@@ -899,8 +900,6 @@ if($('toolWaBtn'))$('toolWaBtn').onclick=()=>toolCall('/api/whatsapp/draft',{mes
 const LOCKED_PANELS=[
  ['scalePanel','Credits, tools & templates',
   'Image and logo generation, screenshot recreation, templates and credit packs live here. Sign in to spend credits and keep everything in your private workspace.'],
- ['providersPanel','Connected services & setup',
-  'See exactly which providers are configured, which run on labelled fallback, and test the setup. Sign in to manage your deployment.'],
  ['publishPanel','Publish, domain & export',
   'Your demo app stays private. Sign in to publish a public link, connect your own domain and export JSON, HTML or ZIP.'],
  ['paymentsPanel','Get paid by your customers',
@@ -916,6 +915,8 @@ function applyGating(){
   document.body.classList.toggle('guest',guest);
   document.body.classList.toggle('signed-in',!guest);
   const banner=$('guestBanner'); if(banner)banner.hidden=!guest;
+  const prov=$('providersPanel'); if(prov)prov.hidden=guest;
+  document.querySelectorAll('[data-nav="providersPanel"]').forEach(a=>{a.hidden=guest;});
   const sub=$('workspaceSub');
   if(sub)sub.textContent=guest
     ?'Public demo — create a living app now. Sign in to publish, get paid, connect WhatsApp and keep your private workspace.'

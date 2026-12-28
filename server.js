@@ -164,16 +164,21 @@ function providerReadiness(){
     providerSetup:providerSetup(), readiness:readinessSummary(status,pay) };
 }
 function publicState(req, s, key, auth){ auth=auth||{signedIn:key.startsWith('u_'),guest:!key.startsWith('u_')};
-  const lib=library(s,key); const status=configStatus(); const ready=providerReadiness();
-  return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
+  const lib=library(s,key);
+  const base={ genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: auth.signedIn ? {name:lib.name||auth.name||'Member',email:lib.email||auth.email||'',signedIn:true,guest:false}
       : {name:'Guest',email:'',signedIn:false,guest:true,demo:true},
-    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, geo:geoPricing.geoFromHeaders(req), billing:scale.billingState(lib,geoPricing.geoFromHeaders(req)), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), paystack:paystackBilling.billingStatus(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
+    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, geo:geoPricing.geoFromHeaders(req), billing:scale.billingState(lib,geoPricing.geoFromHeaders(req)), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP,
+    auth:{provider:'password',mode:'email-password',
+      note:'Create an account with email + password (stored only as a scrypt hash). Guest demo is isolated and limited.'} };
+  // Provider internals (stack, env names, readiness) are private:
+  // guests/public never receive them; signed-in owners still do.
+  if(!auth.signedIn) return {...base, whatsapp:{concept:scale.whatsappState().concept,approvalGate:true,demo:true}};
+  const status=configStatus(); const ready=providerReadiness();
+  return {...base, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), paystack:paystackBilling.billingStatus(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
-    auth:{provider:'password',mode:'email-password',workosConfigured:Boolean(status.workos?.configured),
-      note:'Create an account with email + password (stored only as a scrypt hash). Guest demo is isolated and limited.'} };
-}
+    auth:{...base.auth,workosConfigured:Boolean(status.workos?.configured)}};}
 function findOwned(lib, appId){
   const i=lib.apps.findIndex(a=>a.id===(appId||lib.activeId));
   if(i<0) throw new Error('App not found — create one first');
@@ -200,12 +205,10 @@ function injectAssetVersion(body){
 const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,'http://localhost');
   try{
-    if(url.pathname==='/api/health'){ const ready=providerReadiness();
+    if(url.pathname==='/api/health'){
+      // Public health is minimal — no provider/payment internals.
       return json(res,200,{ok:true,service:'genesis',mode:'live',assetVersion:ASSET_VERSION,
-        uptimeSeconds:Math.round(process.uptime()),
-        providers:ready.providers,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        hackmasDeadline:'2027-01-02T09:00:00+01:00',payments:ready.payments,whatsapp:ready.whatsapp,runware:ready.runware,
-        paymentModes:ready.paymentModes,readiness:ready.readiness}); }
+        uptimeSeconds:Math.round(process.uptime())}); }
     const s0=memory.load();
     const auth=authContext(req,res,s0); const key=auth.key;
     const host=String(req.headers.host||'').split(':')[0].toLowerCase();
@@ -214,10 +217,10 @@ const server = http.createServer(async (req,res)=>{
       if(hit && /^\/(?:[a-z0-9-]+)?\/?$/i.test(url.pathname))
         return html(res,200,hit.app.site?site.renderSiteHtml(hit.app,url.pathname.replace(/\//g,'')||'home',baseUrl(req)):publish.renderPublicHtml(hit.app, baseUrl(req)));
     }
-    if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
+    if(url.pathname==='/api/config/status'&&req.method==='GET'){ requireSignedIn(auth); const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
         envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','PAYSTACK_SECRET_KEY','PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','WHATSAPP_OWNER_EMAIL','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
-    if(url.pathname==='/api/providers/test'&&req.method==='POST'){
+    if(url.pathname==='/api/providers/test'&&req.method==='POST'){ requireSignedIn(auth);
       // Safe configuration test: reads env presence only. It never calls a
       // provider, never creates a checkout, and returns booleans, mode
       // labels and missing env-var names — no secret values, ever.
@@ -412,6 +415,7 @@ const server = http.createServer(async (req,res)=>{
         email:body.email||'customer@example.com',
         productName:body.productName||'Order',
         paystackSubaccount:pay.paystackSubaccount||body.paystackSubaccount,
+        sellerPlanId:hit?scale.ensureBilling(library(s0,hit.owner)).plan:'free',
         successUrl:`${baseUrl(req)}/a/${body.slug||''}?paid=1`,
         cancelUrl:`${baseUrl(req)}/a/${body.slug||''}?cancelled=1`});
       return json(res,200,out);
@@ -602,6 +606,7 @@ const server = http.createServer(async (req,res)=>{
         provider:'paystack',amountMinor:body.amountMinor?Math.round(Number(body.amountMinor)):undefined,
         currency:body.currency,email:body.email,productName:body.productName,
         paystackSubaccount:body.paystackSubaccount,
+        sellerPlanId:scale.ensureBilling(lib0).plan,
         createPaymentLink:Boolean(body.createPaymentLink),
         successUrl:base+'/app',cancelUrl:base+'/app'});
       let entry; const state=isDemo?memory.load():memory.update(s=>{ const lib=library(s,key); entry=scale.charge(lib,'whatsappDraft'); lib.whatsapp=store; }); if(isDemo)entry={action:'whatsappDraft',cost:0,demo:true};

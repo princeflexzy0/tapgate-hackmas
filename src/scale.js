@@ -3,10 +3,10 @@
  * WhatsApp agent concept, Agensi package, domain candidates, billing rails.
  * No provider is contacted here and no charge is created. */
 const PLANS=[
- {id:'free',name:'Free',priceUsd:0,priceNgn:0,monthlyCredits:50,appLimit:3,voice:true,image:false,logo:true,screenshot:false,memo:false,whatsapp:false,customDomain:false,export:true,tagline:'Try GENESIS and ship your first living apps.'},
- {id:'personal',name:'Personal',priceUsd:15,priceNgn:15000,monthlyCredits:500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:false,customDomain:true,export:true,highlight:true,tagline:'Unlimited personal software that remembers and evolves.'},
- {id:'pro',name:'Pro',priceUsd:30,priceNgn:30000,monthlyCredits:1500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Business-in-a-box: site, WhatsApp, payments and CRM.'},
- {id:'team',name:'Team',priceUsd:99,priceNgn:99000,monthlyCredits:6000,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Shared workspace, roles, approvals and audit history.'}];
+ {id:'free',commissionBps:1000,commissionPercent:10,name:'Free',priceUsd:0,priceNgn:0,monthlyCredits:50,appLimit:3,voice:true,image:false,logo:true,screenshot:false,memo:false,whatsapp:false,customDomain:false,export:true,tagline:'Try GENESIS and ship your first living apps.'},
+ {id:'personal',commissionBps:500,commissionPercent:5,name:'Personal',priceUsd:15,priceNgn:15000,monthlyCredits:500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:false,customDomain:true,export:true,highlight:true,tagline:'Unlimited personal software that remembers and evolves.'},
+ {id:'pro',commissionBps:400,commissionPercent:4,name:'Pro',priceUsd:30,priceNgn:30000,monthlyCredits:1500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Business-in-a-box: site, WhatsApp, payments and CRM.'},
+ {id:'team',commissionBps:300,commissionPercent:3,name:'Team',priceUsd:99,priceNgn:99000,monthlyCredits:6000,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Shared workspace, roles, approvals and audit history.'}];
 const CREDIT_COSTS={generate:10,evolve:2,voiceMinute:1,image:5,logo:8,screenshot:15,memo:10,whatsappDraft:2,businessBox:25,export:0,publish:0};
 const CREDIT_PACKS=[
  {id:'starter',credits:250,priceUsd:5,priceNgn:5000},
@@ -54,7 +54,7 @@ function billingState(lib,geo){const b=ensureBilling(lib);const sub=b.subscripti
   const g=geo&&geo.displayCurrency?geo:{country:null,nigeria:false,displayCurrency:'USD',displaySymbol:'$',cardOnly:true,channels:['card'],chargeCurrency:'NGN',note:'Prices in US dollars. Card payment only through Paystack — your card is charged the dollar equivalent and GENESIS settles in naira.'};
   const ng=g.displayCurrency==='NGN';
   const annotate=item=>({...item,displayCurrency:g.displayCurrency,displayPrice:ng?item.priceNgn:item.priceUsd,displayLabel:(ng?'₦'+item.priceNgn.toLocaleString():'$'+item.priceUsd)});
-  return{provider:'paystack',currency:'NGN',displayCurrency:g.displayCurrency,geo:g,cardOnly:true,channels:['card'],plan:annotate(planById(b.plan)),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS.map(annotate),creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS.map(annotate),period:b.period,subscription:sub,
+  return{provider:'paystack',currency:'NGN',displayCurrency:g.displayCurrency,geo:g,cardOnly:true,channels:['card'],sellerCommission:{planId:b.plan,commissionBps:planById(b.plan).commissionBps,commissionPercent:planById(b.plan).commissionPercent,tiers:Object.fromEntries(PLANS.map(p=>[p.id,p.commissionPercent])),note:'Seller sales: Free 10% · Personal 5% · Pro 4% · Team 3% GENESIS commission; the seller keeps the rest via Paystack split.'},plan:annotate(planById(b.plan)),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS.map(annotate),creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS.map(annotate),period:b.period,subscription:sub,
     note:'Paystack only, card payment. '+g.note+' Credits are granted only after Paystack confirms payment.'};}
 function charge(lib,action){
   const b=ensureBilling(lib),plan=planById(b.plan),cost=CREDIT_COSTS[action]??0;

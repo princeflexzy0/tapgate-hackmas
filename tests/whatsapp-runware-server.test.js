@@ -58,6 +58,9 @@ test('GET /api/whatsapp + /api/runware report setup_required / fallback honestly
   assert.equal(rw.body.mode, 'fallback');
   assert.deepEqual(rw.body.envNames, ['RUNWARE_API_KEY', 'RUNWARE_IMAGE_MODEL', 'RUNWARE_VIDEO_MODEL']);
 
+  const guestStatus = await call('GET', '/api/config/status');
+  assert.equal(guestStatus.status, 401); // providers hidden from public
+  await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com', password:'owner-password-1', mode:'sign-up' });
   const status = await call('GET', '/api/config/status');
   assert.equal(status.body.whatsapp.mode, 'setup_required');
   assert.equal(status.body.runware.mode, 'fallback');
@@ -95,9 +98,10 @@ test('webhook POST classifies, records CRM, queues approval; approve labels setu
   assert.equal(posted.body.processed[0].paymentLink.checkoutUrl, null);
   const draftId = posted.body.processed[0].draftId;
 
+  sessionCookie=''; // back to guest for the queue gate check
   const guestQueue = await call('GET', '/api/whatsapp/queue');
   assert.equal(guestQueue.status, 401);
-  const signin = await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com', password:'owner-password-1', mode:'sign-up' });
+  const signin = await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com', password:'owner-password-1', mode:'sign-in' });
   assert.equal(signin.body.user.signedIn, true);
   const queue = await call('GET', '/api/whatsapp/queue');
   assert.equal(queue.body.crm.length, 1);

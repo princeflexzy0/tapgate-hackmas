@@ -55,14 +55,12 @@ test('paymentStatus reports booleans only, without secret or commission values',
   assert.equal(serialised.includes(paystackEnv.PAYSTACK_SECRET_KEY), false);
   assert.equal(serialised.includes('750'), false);
 
-  // GENESIS billing needs only the secret; seller split also needs commission.
-  const partial = paymentStatus({ PAYSTACK_SECRET_KEY: 'sk_test_partial', GENESIS_COMMISSION_BPS: 'not-a-number' });
+  // Commission tiers are built in (Free 10%, paid 5/4/3%) — no env needed.
+  const partial = paymentStatus({ PAYSTACK_SECRET_KEY: 'sk_test_partial' });
   assert.equal(partial.configured, true);
-  assert.equal(partial.paystack.commissionConfigured, false);
-  assert.equal(partial.paystack.marketplaceConfigured, false);
+  assert.equal(partial.paystack.commissionConfigured, true);
+  assert.equal(partial.paystack.marketplaceConfigured, true);
   assertBooleansOnly(partial);
-  assert.equal(paymentStatus({ GENESIS_COMMISSION_BPS: '0' }).paystack.commissionConfigured, true);
-  assert.equal(paymentStatus({ GENESIS_COMMISSION_BPS: '10001' }).paystack.commissionConfigured, false);
   assert.equal(paymentStatus({}).configured, false);
 });
 
@@ -95,7 +93,6 @@ test('createCheckout returns labelled setup_required without calling Paystack wh
   assert.match(paystack.label, /^Setup required:/);
   assert.deepEqual(paystack.missing, [
     'PAYSTACK_SECRET_KEY',
-    'GENESIS_COMMISSION_BPS',
     'paystackSubaccount',
     'email',
   ]);
@@ -136,8 +133,9 @@ test('createCheckout initializes a Paystack split transaction', async () => {
   assert.equal(result.authorizationUrl, result.checkoutUrl);
   assert.equal(result.reference, 'ref_123');
   assert.equal(result.accessCode, 'abc123');
-  assert.equal(result.commissionMinor, 37_500); // 7.5% of 500000
-  assert.equal(result.transactionCharge, 37_500);
+  assert.equal(result.commissionMinor, 50_000); // Free plan 10% of 500000
+  assert.equal(result.transactionCharge, 50_000);
+  assert.equal(result.sellerAmountMinor, 450_000);
   assert.equal(JSON.stringify(result).includes(paystackEnv.PAYSTACK_SECRET_KEY), false);
 
   assert.equal(calls.length, 1);
@@ -152,7 +150,7 @@ test('createCheckout initializes a Paystack split transaction', async () => {
   assert.equal(payload.currency, 'NGN');
   assert.equal(payload.callback_url, 'https://example.test/success');
   assert.equal(payload.subaccount, 'ACCT_seller_123');
-  assert.equal(payload.transaction_charge, 37_500);
+  assert.equal(payload.transaction_charge, 50_000);
   assert.equal(payload.metadata.product_name, 'Client Pipeline template');
   assert.equal(payload.metadata.cancel_url, 'https://example.test/cancel');
 });

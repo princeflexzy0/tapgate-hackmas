@@ -29,8 +29,28 @@ function parseBps(value) {
   return bps;
 }
 
+// Seller commission by the seller's GENESIS plan: Free 10%, paid plans
+// 5% / 4% / 3%. The seller keeps the rest via the Paystack subaccount
+// split (transaction_charge is GENESIS' cut). Env can override per plan
+// (GENESIS_COMMISSION_BPS_FREE etc.); the old single GENESIS_COMMISSION_BPS
+// no longer flattens every seller to one rate.
+const PLAN_COMMISSION_BPS = Object.freeze({ free: 1000, personal: 500, pro: 400, team: 300 });
+
+function sellerPlanId(value) {
+  const plan = clean(value)?.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(PLAN_COMMISSION_BPS, plan) ? plan : 'free';
+}
+
+function commissionBpsForPlan(planId, env) {
+  const plan = sellerPlanId(planId);
+  const override = parseBps(env && env[`GENESIS_COMMISSION_BPS_${plan.toUpperCase()}`]);
+  return override !== null ? override : PLAN_COMMISSION_BPS[plan];
+}
+
 function commissionBps(env) {
-  return parseBps(env && env.GENESIS_COMMISSION_BPS);
+  // Back-compat: default (Free-plan) rate. Tiered rates are built in, so
+  // commission is always configured — no env var required to sell.
+  return commissionBpsForPlan('free', env);
 }
 
 /**
@@ -47,8 +67,8 @@ function paymentStatus(env = process.env) {
     paystack: {
       configured: secretKeyConfigured,
       secretKeyConfigured,
-      commissionConfigured,
-      marketplaceConfigured: secretKeyConfigured && commissionConfigured,
+      commissionConfigured: true,
+      marketplaceConfigured: secretKeyConfigured,
     },
   };
 }
@@ -151,6 +171,10 @@ function setupRequired(provider, missing, details = {}) {
     amountMinor: details.amountMinor ?? null,
     currency: details.currency ?? null,
     commissionMinor: details.commissionMinor ?? null,
+    commissionBps: details.commissionBps ?? null,
+    commissionPercent: details.commissionPercent ?? null,
+    sellerPlanId: details.sellerPlanId || 'free',
+    sellerAmountMinor: details.sellerAmountMinor ?? null,
     mode: details.modeInfo ? details.modeInfo.mode : 'unconfigured',
     testMode: Boolean(details.modeInfo && details.modeInfo.testMode),
     modeLabel: details.modeInfo ? details.modeInfo.label : MODE_LABELS.unconfigured,
@@ -181,7 +205,7 @@ function modeFields(env, provider) {
   return { mode: info.mode, testMode: info.testMode, modeLabel: info.label };
 }
 
-async function createPaystackCheckout(input, env, fetchImpl, commissionMinor) {
+async function createPaystackCheckout(input, env, fetchImpl, commissionMinor, split = {}) {
   const payload = {
     email: input.email,
     amount: input.amountMinor,
@@ -192,6 +216,8 @@ async function createPaystackCheckout(input, env, fetchImpl, commissionMinor) {
     transaction_charge: commissionMinor,
     metadata: {
       product_name: input.productName,
+      seller_plan: split.sellerPlanId || 'free',
+      commission_bps: split.commissionBps ?? null,
       ...(input.cancelUrl ? { cancel_url: input.cancelUrl } : {}),
     },
   };
@@ -228,6 +254,10 @@ async function createPaystackCheckout(input, env, fetchImpl, commissionMinor) {
     currency: input.currency,
     commissionMinor,
     transactionCharge: commissionMinor,
+    commissionBps: split.commissionBps ?? null,
+    commissionPercent: split.commissionBps != null ? split.commissionBps / 100 : null,
+    sellerPlanId: split.sellerPlanId || 'free',
+    sellerAmountMinor: input.amountMinor - commissionMinor,
     ...modeFields(env, 'paystack'),
     mock: false,
   };
@@ -268,14 +298,19 @@ function prepareCheckout(input = {}, env = process.env) {
     cancelUrl: validateUrl(input.cancelUrl, 'cancelUrl'),
   };
 
-  const bps = commissionBps(source);
+  const planId = sellerPlanId(input.sellerPlanId || input.planId);
+  const bps = commissionBpsForPlan(planId, source);
   const modeInfoForProvider = provider ? paymentMode(source)[provider] : null;
+  const commissionMinor = normalized.amountMinor !== undefined
+    ? calculateCommission(normalized.amountMinor, bps) : null;
   const details = {
     amountMinor: normalized.amountMinor ?? null,
     currency,
-    commissionMinor: bps !== null && normalized.amountMinor !== undefined
-      ? calculateCommission(normalized.amountMinor, bps)
-      : null,
+    commissionMinor,
+    commissionBps: bps,
+    commissionPercent: bps / 100,
+    sellerPlanId: planId,
+    sellerAmountMinor: commissionMinor !== null ? normalized.amountMinor - commissionMinor : null,
     modeInfo: modeInfoForProvider,
   };
 
@@ -284,12 +319,11 @@ function prepareCheckout(input = {}, env = process.env) {
     missing.push('provider');
   } else {
     if (!clean(source.PAYSTACK_SECRET_KEY)) missing.push('PAYSTACK_SECRET_KEY');
-    if (bps === null) missing.push('GENESIS_COMMISSION_BPS');
     if (normalized.amountMinor === undefined) missing.push('amountMinor');
     if (!normalized.paystackSubaccount) missing.push('paystackSubaccount');
     if (!normalized.email) missing.push('email');
   }
-  return { provider, normalized, bps, details, missing, modeInfo: modeInfoForProvider };
+  return { provider, normalized, bps, sellerPlanId: planId, details, missing, modeInfo: modeInfoForProvider };
 }
 
 /**
@@ -318,6 +352,10 @@ function previewCheckout(input = {}, deps = {}) {
     amountMinor: details.amountMinor,
     currency: details.currency,
     commissionMinor: details.commissionMinor,
+    commissionBps: details.commissionBps,
+    commissionPercent: details.commissionPercent,
+    sellerPlanId: details.sellerPlanId,
+    sellerAmountMinor: details.sellerAmountMinor,
     mode: info ? info.mode : 'unconfigured',
     testMode: Boolean(info && info.testMode),
     modeLabel: info ? info.label : MODE_LABELS.unconfigured,
@@ -343,11 +381,14 @@ async function createCheckout(input = {}, deps = {}) {
     throw new TypeError('fetchImpl must be a function');
   }
 
-  return createPaystackCheckout(normalized, env, fetchImpl, details.commissionMinor);
+  return createPaystackCheckout(normalized, env, fetchImpl, details.commissionMinor, details);
 }
 
 module.exports = {
+  PLAN_COMMISSION_BPS,
   calculateCommission,
+  commissionBpsForPlan,
+  sellerPlanId,
   createCheckout,
   paymentMode,
   paymentStatus,

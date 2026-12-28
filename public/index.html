@@ -87,7 +87,7 @@
       <span class="gb-icon"><svg class="icon"><use href="#i-spark"/></svg></span>
       <div class="gb-body"><b>You are in the public demo</b>
       <p>Describe an app and watch it come alive — that part is fully open. Publishing, payments,
-      WhatsApp, credits, memory and provider setup are previewed below and unlock when you sign in
+      WhatsApp, credits and memory are previewed below and unlock when you sign in
       to your private workspace.</p></div>
       <div class="gb-actions">
         <button class="primary" type="button" data-signin-open data-auth-mode="sign-up">Create free account — unlock everything</button>
@@ -161,7 +161,7 @@
       </section>
       <section class="panel" id="paymentsPanel" hidden>
         <div class="panel-head"><div><p class="section-label">Payments</p><h2>Get paid by your customers</h2></div></div>
-        <p class="panel-copy">Connect Paystack — GENESIS payments are Paystack only. Customer money goes to <b>your</b> account in naira; international cards are converted by the customer bank. GENESIS takes its commission automatically on each sale. <span id="payModeLine">Test mode never moves real money.</span></p>
+        <p class="panel-copy">Connect Paystack — GENESIS payments are Paystack only. Customer money goes to <b>your</b> account in naira; international cards are converted by the customer bank. GENESIS commission per sale: Free 10% · Personal 5% · Pro 4% · Team 3% — you keep the rest, split automatically. <span id="payModeLine">Test mode never moves real money.</span></p>
         <div class="pay-grid" id="payGrid"></div>
         <p class="hint" id="payNote" role="status"></p>
       </section>
@@ -287,7 +287,7 @@
         </div>
       </div>
     </section>
-    <section class="panel providers-panel" id="providersPanel" aria-labelledby="providersTitle">
+    <section class="panel providers-panel" id="providersPanel" hidden aria-labelledby="providersTitle">
       <div class="panel-head">
         <div><p class="section-label">Providers</p><h2 id="providersTitle">Connected services &amp; setup</h2></div>
         <span class="publish-status" id="providersSummary"><i></i>Checking…</span>

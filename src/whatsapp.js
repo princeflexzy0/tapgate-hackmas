@@ -369,6 +369,7 @@ async function createPaymentLink(input = {}, deps = {}) {
     email: input.email,
     productName: input.productName || 'WhatsApp order',
     paystackSubaccount: input.paystackSubaccount,
+    sellerPlanId: input.sellerPlanId,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
   }, { env, fetchImpl: deps.fetchImpl || deps.fetch });
@@ -624,6 +625,7 @@ async function processInbound(store, input = {}, deps = {}) {
       email: input.email || classified.entities.email,
       productName: input.productName || (classified.intent === 'order' ? 'WhatsApp order' : 'WhatsApp payment'),
         paystackSubaccount: input.paystackSubaccount,
+      sellerPlanId: input.sellerPlanId,
       successUrl: input.successUrl,
       cancelUrl: input.cancelUrl,
     }, deps);

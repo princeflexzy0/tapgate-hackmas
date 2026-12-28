@@ -63,7 +63,7 @@ test('previewCheckout is a safe dry-run: no checkout, missing names, mode label'
   const missing = previewCheckout({ provider: 'paystack', amountMinor: 500_000 }, { env: {} });
   assert.equal(missing.status, 'setup_required');
   assert.deepEqual(missing.missing, [
-    'PAYSTACK_SECRET_KEY', 'GENESIS_COMMISSION_BPS', 'paystackSubaccount', 'email',
+    'PAYSTACK_SECRET_KEY', 'paystackSubaccount', 'email',
   ]);
   assert.equal(missing.mode, 'unconfigured');
   assert.equal(missing.testMode, false);
@@ -105,7 +105,13 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
 
-  const statusRes = await fetch(`${base}/api/config/status`);
+  // Providers are private: guests get 401, signed-in owner gets status.
+  const guestRes = await fetch(`${base}/api/config/status`);
+  assert.equal(guestRes.status, 401);
+  const signup = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Owner', email: 'owner@example.com', password: 'owner-password-1', mode: 'sign-up' }) });
+  const cookie = (signup.headers.getSetCookie ? signup.headers.getSetCookie() : []).find(c => c.startsWith('genesis_session=')).split(';')[0];
+  const statusRes = await fetch(`${base}/api/config/status`, { headers: { cookie } });
   assert.equal(statusRes.status, 200);
   const status = await statusRes.json();
   assert.equal(status.providers.llm.configured, true);
@@ -118,14 +124,17 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   assert.ok(status.providerSetup.some((g) => g.id === 'paystack'));
   assertNoSecrets(JSON.stringify(status));
 
-  const state = await (await fetch(`${base}/api/state`)).json();
+  const guestState = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(guestState.providers, undefined); // hidden from public
+  assert.equal(guestState.providerSetup, undefined);
+  const state = await (await fetch(`${base}/api/state`, { headers: { cookie } })).json();
   assert.equal(state.paymentModes.paystack.testMode, true);
   assert.equal(state.readiness.totalCount, 6);
   assertNoSecrets(JSON.stringify(state));
 
   const testRes = await fetch(`${base}/api/providers/test`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie },
     body: JSON.stringify({ amountMinor: 20_000 }),
   });
   assert.equal(testRes.status, 200);
@@ -153,6 +162,7 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   assert.match(workspace, /Run configuration test/);
   assert.match(workspace, /never paste a key here/);
   const landing = await (await fetch(`${base}/`)).text();
-  assert.match(landing, /Real integrations\. Honest fallbacks\./);
-  assert.match(landing, /Test mode labelled/);
+  assert.doesNotMatch(landing, /id="providers"/); // providers hidden publicly
+  assert.doesNotMatch(landing, /Deepgram|Pinecone/);
+  assert.match(landing, /Free 10% · Personal 5% · Pro 4% · Team 3%/);
 });
