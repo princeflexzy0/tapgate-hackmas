@@ -70,3 +70,26 @@
     });
   });
 })();
+
+/* IP-based pricing: Nigeria sees naira, everywhere else US dollars.
+   Server resolves country from edge headers / client IP (/api/geo);
+   the browser never chooses its own currency. */
+(function(){
+  if(!document.querySelector('[data-price-usd]'))return;
+  fetch('/api/geo',{headers:{accept:'application/json'}}).then(function(r){return r.json();}).then(function(d){
+    var geo=d&&d.geo; if(!geo)return;
+    var ng=geo.displayCurrency==='NGN';
+    document.querySelectorAll('[data-price-usd]').forEach(function(el){
+      var v=ng?Number(el.getAttribute('data-price-ngn')):Number(el.getAttribute('data-price-usd'));
+      el.textContent=ng?'₦'+v.toLocaleString():'$'+v;
+    });
+    document.querySelectorAll('[data-geo-note]').forEach(function(el){
+      el.childNodes[0].textContent=ng
+        ?'Prices in naira, card payment through Paystack. Every plan includes monthly credits; extra packs from '
+        :'Prices in US dollars, card payment only through Paystack. Every plan includes monthly credits; extra packs from ';
+    });
+    document.querySelectorAll('[data-geo-chip]').forEach(function(el){
+      el.textContent=ng?'Paystack only · naira card checkout':'Paystack only · USD card checkout';
+    });
+  }).catch(function(){});
+})();

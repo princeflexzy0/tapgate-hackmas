@@ -19,6 +19,7 @@ const publish = require('./src/publish');
 const site = require('./src/site');
 const payments = require('./src/payments');
 const paystackBilling = require('./src/paystackBilling');
+const geoPricing = require('./src/geoPricing');
 const voice = require('./src/voice');
 const scale = require('./src/scale');
 const whatsapp = require('./src/whatsapp');
@@ -167,7 +168,7 @@ function publicState(req, s, key, auth){ auth=auth||{signedIn:key.startsWith('u_
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: auth.signedIn ? {name:lib.name||auth.name||'Member',email:lib.email||auth.email||'',signedIn:true,guest:false}
       : {name:'Guest',email:'',signedIn:false,guest:true,demo:true},
-    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), paystack:paystackBilling.billingStatus(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
+    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, geo:geoPricing.geoFromHeaders(req), billing:scale.billingState(lib,geoPricing.geoFromHeaders(req)), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), paystack:paystackBilling.billingStatus(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'password',mode:'email-password',workosConfigured:Boolean(status.workos?.configured),
@@ -474,7 +475,8 @@ const server = http.createServer(async (req,res)=>{
       throw new Error('Export format must be json, html or zip');
     }
 
-    if(url.pathname==='/api/billing'&&req.method==='GET'){ return json(res,200,{billing:scale.billingState(library(s0,key)),rails:scale.billingRails(),paystack:paystackBilling.billingStatus()}); }
+    if(url.pathname==='/api/geo'&&req.method==='GET'){ const geo=await geoPricing.resolveGeo(req); return json(res,200,{ok:true,geo}); }
+    if(url.pathname==='/api/billing'&&req.method==='GET'){ const geo=await geoPricing.resolveGeo(req); return json(res,200,{geo,billing:scale.billingState(library(s0,key),geo),rails:scale.billingRails(),paystack:paystackBilling.billingStatus()}); }
     if(url.pathname==='/api/billing/checkout'&&req.method==='POST'){ requireSignedIn(auth);
       const body=await readBody(req);
       if(body.provider&&String(body.provider).toLowerCase()!=='paystack')
@@ -484,11 +486,12 @@ const server = http.createServer(async (req,res)=>{
       const state=memory.load(); const lib=library(state,key);
       const email=String(lib.email||auth.email||'').trim().toLowerCase();
       try{
+        const geo=await geoPricing.resolveGeo(req);
         const out=await paystackBilling.initializeBillingCheckout({
-          state,userKey:key,email,planId:body.planId,packId:body.packId,
+          state,userKey:key,email,planId:body.planId,packId:body.packId,geo,
           callbackUrl:`${baseUrl(req)}/app?billing=paystack`});
         memory.save(state);
-        return json(res,200,{ok:true,...out,billing:scale.billingState(library(state,key))});
+        return json(res,200,{ok:true,...out,geo,billing:scale.billingState(library(state,key),geo)});
       }catch(e){ memory.save(state); throw e; }
     }
     if(url.pathname==='/api/billing/verify'&&req.method==='POST'){ requireSignedIn(auth);

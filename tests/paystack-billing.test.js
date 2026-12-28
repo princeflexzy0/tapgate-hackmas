@@ -172,7 +172,7 @@ test('initialize subscription + credit pack: server intent, NGN payload, card ch
   assert.equal(pack.item.credits, 250);
   assert.equal(calls[1].body.amount, 500_000);
   assert.equal(calls[1].body.plan, undefined);
-  assert.equal(calls[1].body.channels, undefined);
+  assert.deepEqual(calls[1].body.channels, ['card']); // credit packs card-only too
 });
 
 test('webhook signature is HMAC-SHA512 over the raw body', () => {

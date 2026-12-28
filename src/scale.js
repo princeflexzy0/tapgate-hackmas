@@ -50,9 +50,12 @@ function ensureBilling(lib){
   }
   return b;
 }
-function billingState(lib){const b=ensureBilling(lib);const sub=b.subscription?{provider:'paystack',planId:b.subscription.planId||b.plan,status:b.subscription.status||null,subscriptionCode:b.subscription.subscriptionCode||null,nextPaymentDate:b.subscription.nextPaymentDate||null,lastPaidAt:b.subscription.lastPaidAt||null}:null;
-  return{provider:'paystack',currency:'NGN',plan:planById(b.plan),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS,creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS,period:b.period,subscription:sub,
-    note:'Paystack only. Checkout is in naira; international/dollar cards are converted by the customer bank and settlement lands in naira.'};}
+function billingState(lib,geo){const b=ensureBilling(lib);const sub=b.subscription?{provider:'paystack',planId:b.subscription.planId||b.plan,status:b.subscription.status||null,subscriptionCode:b.subscription.subscriptionCode||null,nextPaymentDate:b.subscription.nextPaymentDate||null,lastPaidAt:b.subscription.lastPaidAt||null}:null;
+  const g=geo&&geo.displayCurrency?geo:{country:null,nigeria:false,displayCurrency:'USD',displaySymbol:'$',cardOnly:true,channels:['card'],chargeCurrency:'NGN',note:'Prices in US dollars. Card payment only through Paystack — your card is charged the dollar equivalent and GENESIS settles in naira.'};
+  const ng=g.displayCurrency==='NGN';
+  const annotate=item=>({...item,displayCurrency:g.displayCurrency,displayPrice:ng?item.priceNgn:item.priceUsd,displayLabel:(ng?'₦'+item.priceNgn.toLocaleString():'$'+item.priceUsd)});
+  return{provider:'paystack',currency:'NGN',displayCurrency:g.displayCurrency,geo:g,cardOnly:true,channels:['card'],plan:annotate(planById(b.plan)),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS.map(annotate),creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS.map(annotate),period:b.period,subscription:sub,
+    note:'Paystack only, card payment. '+g.note+' Credits are granted only after Paystack confirms payment.'};}
 function charge(lib,action){
   const b=ensureBilling(lib),plan=planById(b.plan),cost=CREDIT_COSTS[action]??0;
   const feature={image:'image',logo:'logo',screenshot:'screenshot',memo:'memo',whatsappDraft:'whatsapp'}[action];

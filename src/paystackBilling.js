@@ -23,6 +23,7 @@
 
 const crypto = require('node:crypto');
 const scale = require('./scale');
+const geoPricing = require('./geoPricing');
 
 const PAYSTACK_API = 'https://api.paystack.co';
 const CURRENCY = 'NGN';
@@ -73,7 +74,7 @@ function billingStatus(env = process.env) {
       Object.entries(PLAN_ENV).map(([id, name]) => [id, Boolean(clean((env || {})[name]))]),
     ),
     webhookPath: '/webhooks/paystack',
-    note: 'Paystack only. Prices are charged in naira; international cards are converted by the customer bank and settlement lands in naira.',
+    note: 'Paystack only, card payment. Nigeria sees naira prices; outside Nigeria sees US dollar prices and card-only checkout. Settlement lands in naira.',
   };
 }
 
@@ -88,6 +89,8 @@ function catalogItem({ planId, packId } = {}) {
       name: `GENESIS ${pack.credits.toLocaleString()} credits`,
       amountMinor: pack.priceNgn * 100,
       currency: CURRENCY,
+      priceNgn: pack.priceNgn,
+      priceUsd: pack.priceUsd,
       credits: pack.credits,
       planId: null,
       recurring: false,
@@ -101,6 +104,8 @@ function catalogItem({ planId, packId } = {}) {
     name: `GENESIS ${plan.name} Monthly`,
     amountMinor: plan.priceNgn * 100,
     currency: CURRENCY,
+    priceNgn: plan.priceNgn,
+    priceUsd: plan.priceUsd,
     credits: plan.monthlyCredits,
     planId: plan.id,
     recurring: true,
@@ -225,7 +230,7 @@ async function ensurePaystackPlan({ item, state, env = process.env, fetchImpl } 
  * and callback verification can match against it).
  */
 async function initializeBillingCheckout({
-  state, userKey, email, planId, packId, callbackUrl, env = process.env, fetchImpl,
+  state, userKey, email, planId, packId, callbackUrl, geo, env = process.env, fetchImpl,
 } = {}) {
   const item = catalogItem({ planId, packId });
   if (!item) {
@@ -239,6 +244,7 @@ async function initializeBillingCheckout({
     error.code = 'invalid_email';
     throw error;
   }
+  const pricing = geo && geo.displayCurrency ? geo : geoPricing.pricingForCountry(geo?.country);
   const status = billingStatus(env);
   if (!status.configured) {
     return {
@@ -250,6 +256,11 @@ async function initializeBillingCheckout({
       testMode: status.testMode,
       modeLabel: status.label,
       item,
+      country: pricing.country,
+      displayCurrency: pricing.displayCurrency,
+      displayPrice: pricing.displayCurrency === 'NGN' ? item.priceNgn : item.priceUsd,
+      channels: ['card'],
+      cardOnly: true,
       checkoutUrl: null,
       note: 'Set PAYSTACK_SECRET_KEY (sk_test_ first) in Railway Variables to enable Paystack checkout. No charge was created.',
     };
@@ -271,6 +282,10 @@ async function initializeBillingCheckout({
     amountMinor: item.amountMinor,
     currency: item.currency,
     recurring: item.recurring,
+    country: pricing.country,
+    displayCurrency: pricing.displayCurrency,
+    displayPrice: pricing.displayCurrency === 'NGN' ? item.priceNgn : item.priceUsd,
+    channels: ['card'],
     planCode: planCode || null,
     mode: status.mode,
     status: 'pending',
@@ -291,7 +306,8 @@ async function initializeBillingCheckout({
         currency: item.currency,
         reference,
         ...(callbackUrl ? { callback_url: callbackUrl } : {}),
-        ...(planCode ? { plan: planCode, channels: ['card'] } : {}),
+        ...(planCode ? { plan: planCode } : {}),
+        channels: ['card'],
         metadata: {
           genesis_billing: true,
           kind: item.kind,
@@ -299,6 +315,9 @@ async function initializeBillingCheckout({
           plan_id: item.planId || '',
           credits: item.credits,
           user_key: userKey,
+          country: pricing.country || '',
+          display_currency: pricing.displayCurrency,
+          card_only: true,
         },
       },
     });
@@ -327,12 +346,19 @@ async function initializeBillingCheckout({
     amountMinor: item.amountMinor,
     currency: item.currency,
     recurring: item.recurring,
+    country: pricing.country,
+    displayCurrency: pricing.displayCurrency,
+    displayPrice: pricing.displayCurrency === 'NGN' ? item.priceNgn : item.priceUsd,
+    channels: ['card'],
+    cardOnly: true,
     mode: status.mode,
     testMode: status.testMode,
     modeLabel: status.label,
     note: status.testMode
       ? 'Paystack test checkout — no real money moves. Value is granted only after Paystack confirms success.'
-      : 'Paystack checkout in naira. International cards are converted by the customer bank; settlement lands in naira.',
+      : (pricing.displayCurrency === 'NGN'
+        ? 'Paystack card checkout in naira; settlement lands in naira.'
+        : 'Paystack card-only checkout in US dollars — your card is charged the dollar equivalent and GENESIS settles in naira.'),
   };
 }
 

@@ -607,7 +607,12 @@ function applyState(d){
   const a=apps.find(x=>x.id===d.genesis.activeId)||apps[0];
   if(a) renderApp(a); else { $('stage').hidden=true; active=null; renderLibrary(); renderMemory(); }
 }
-async function loadState(){ applyState(await api('/api/state')); }
+async function loadState(){ const [state,geo]=await Promise.all([api('/api/state'),api('/api/geo').catch(()=>null)]);
+  if(geo&&geo.geo){ window.__geo=geo.geo; state.geo=geo.geo;
+    if(state.billing){ const ng=geo.geo.displayCurrency==='NGN';
+      const ann=i=>({...i,displayCurrency:geo.geo.displayCurrency,displayPrice:ng?i.priceNgn:i.priceUsd,displayLabel:ng?'₦'+i.priceNgn.toLocaleString():'$'+i.priceUsd});
+      state.billing={...state.billing,geo:geo.geo,displayCurrency:geo.geo.displayCurrency,cardOnly:true,channels:['card'],plans:state.billing.plans.map(ann),creditPacks:state.billing.creditPacks.map(ann),plan:ann(state.billing.plan)}; } }
+  applyState(state); }
 const focusCreate=()=>{$('composer').scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>$('prompt').focus(),350);};
 $('newAppBtn').onclick=focusCreate;
 /* Nav active state: click + scrollspy across sidebar and mobile bar */
@@ -813,11 +818,11 @@ function renderScale(d){
   const b=d.billing; const sub=b.subscription;
   $('creditPill').innerHTML='<i></i>'+esc(b.plan.name)+' · '+b.balance+' credits';
   const subLine=sub?`<p class="hint"><b>Paystack subscription:</b> ${esc(sub.status||'active')}${sub.nextPaymentDate?' · next payment '+esc(String(sub.nextPaymentDate).slice(0,10)):''}${sub.status==='active'||sub.status==='past_due'?' <button class="ghost small" id="cancelSub" type="button">Cancel auto-renewal</button>':''}</p>`:'';
-  $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>₦${p.priceNgn.toLocaleString()}/mo · $${p.priceUsd} guide</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
-   +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ₦${p.priceNgn.toLocaleString()} / $${p.priceUsd} guide</button>`).join('')+'</div>'
+  $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>${esc(p.displayLabel||('$'+p.priceUsd))}/mo</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
+   +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ${esc(p.displayLabel||('$'+p.priceUsd))}</button>`).join('')+'</div>'
    +'<p class="hint billing-note" id="billingNote" role="status" aria-live="polite"></p>'
    +subLine
-   +'<p class="hint">Costs: create '+b.creditCosts.generate+' · business-in-a-box '+b.creditCosts.businessBox+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. Paystack only — checkout is in naira; international/dollar cards are converted by your bank and GENESIS settles in naira. Credits are granted only after Paystack confirms payment.</p>'
+   +'<p class="hint">Costs: create '+b.creditCosts.generate+' · business-in-a-box '+b.creditCosts.businessBox+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. '+esc(b.note||'Paystack only, card payment.')+'</p>'
    +(b.ledger.length?'<div class="ledger">'+b.ledger.slice(0,5).map(l=>`<span>${esc(l.action)} ${l.credits>0?'+':''}${l.credits}</span>`).join('')+'</div>':'');
   /* Plan/pack clicks are handled by one delegated listener below, so
      re-rendering the billing panel can never leave dead buttons. */
