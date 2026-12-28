@@ -18,8 +18,18 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const LLM_PROVIDERS = Object.freeze(['gemini', 'openai', 'anthropic']);
 const DEFAULT_LLM_MODELS = Object.freeze({
   openai: 'gpt-4o-mini',
-  gemini: 'gemini-2.0-flash',
+  // gemini-2.0-flash is retired (live 404, 2026-12-28); 3.5-flash-lite is
+  // Google's current replacement for 2.5-flash, free-tier eligible.
+  gemini: 'gemini-3.5-flash-lite',
   anthropic: 'claude-3-5-sonnet-latest',
+});
+
+// If a provider retires the configured model (HTTP 404), routing retries the
+// same provider with these current models before giving up on it.
+const LLM_MODEL_FALLBACKS = Object.freeze({
+  gemini: Object.freeze(['gemini-3.8-flash', 'gemini-2.5-flash']),
+  openai: Object.freeze([]),
+  anthropic: Object.freeze([]),
 });
 
 function clean(value) {
@@ -350,6 +360,7 @@ const status = configStatus;
 module.exports = {
   DEFAULT_LLM_MODELS,
   DEFAULT_TIMEOUT_MS,
+  LLM_MODEL_FALLBACKS,
   LLM_PROVIDERS,
   configStatus,
   loadConfig,

@@ -263,6 +263,22 @@ test('LLM routing: Gemini first in auto, dead-credit provider falls through to t
   assert.equal(fallback.error.reason, 'out_of_credit');
 });
 
+test('LLM routing: retired Gemini model (404) retries current Gemini models before other providers', async () => {
+  const { calls, fetch } = captureFetch(async (url) => {
+    if (url.includes('gemini-3.5-flash-lite')) return fakeResponse({ error: { code: 404, status: 'NOT_FOUND' } }, 404);
+    return fakeResponse({ candidates: [{ content: { parts: [{ text: specJson }] } }] });
+  });
+  const result = await llmGenerateSpec('Build a client CRM', {
+    env: { GEMINI_API_KEY: 'test-google-secret', OPENAI_API_KEY: 'test-openai-secret' },
+    fetch,
+  });
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.model, 'gemini-3.8-flash');
+  assert.equal(result.attempts.length, 2);
+  assert.equal(result.attempts[0].error.reason, 'model_unavailable');
+  assert.equal(calls.every((c) => c.url.includes('generativelanguage')), true);
+});
+
 test('verifyProviders pings each LLM for credit and reads Deepgram balance, secret-free', async () => {
   const env = {
     GEMINI_API_KEY: 'test-google-secret',

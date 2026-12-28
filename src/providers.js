@@ -20,6 +20,7 @@
 const crypto = require('node:crypto');
 const {
   DEFAULT_LLM_MODELS,
+  LLM_MODEL_FALLBACKS,
   LLM_PROVIDERS,
   configStatus,
   loadConfig,
@@ -406,7 +407,7 @@ async function llmGenerateSpec(promptOrInput, deps = {}) {
 
   for (const [index, provider] of order.entries()) {
     // A caller-supplied model name is provider-specific: first candidate only.
-    const model = (index === 0 && (deps.model || input.model))
+    const primaryModel = (index === 0 && (deps.model || input.model))
       || (provider === config.llm.provider ? config.llm.model : DEFAULT_LLM_MODELS[provider]);
     // The generic connector brokers one provider; do not replay it per candidate.
     const connectorUrl = (index === 0 && deps.connectorUrl)
@@ -415,10 +416,14 @@ async function llmGenerateSpec(promptOrInput, deps = {}) {
     const apiKey = config.llm.apiKeys[provider];
 
     if (!connectorUrl && !apiKey) {
-      attempts.push({ provider, model, ok: false, error: { code: 'not_configured', message: `${provider} is not configured` } });
+      attempts.push({ provider, model: primaryModel, ok: false, error: { code: 'not_configured', message: `${provider} is not configured` } });
       continue;
     }
 
+    const models = connectorUrl
+      ? [primaryModel]
+      : [primaryModel, ...(LLM_MODEL_FALLBACKS[provider] || []).filter((m) => m !== primaryModel)];
+    for (const model of models) {
     try {
       let raw;
       let mode;
@@ -457,7 +462,12 @@ async function llmGenerateSpec(promptOrInput, deps = {}) {
       };
     } catch (error) {
       lastError = error;
-      attempts.push({ provider, model, ok: false, error: errorInfo(error) });
+      const info = errorInfo(error);
+      attempts.push({ provider, model, ok: false, error: info });
+      // Only a retired/unavailable model is worth retrying on this provider;
+      // credit/key/rate failures move straight to the next provider.
+      if (info.reason !== 'model_unavailable') break;
+    }
     }
   }
 
