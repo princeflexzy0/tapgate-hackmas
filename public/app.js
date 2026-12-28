@@ -618,8 +618,15 @@ const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.t
 ['library','stage','publishPanel','memoryCard','approvalsAnchor','providersPanel'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
-(async()=>{ try{ await loadState(); await verifyBillingReturn(); const want=new URLSearchParams(location.search).get('auth');
-  if(!user&&(want==='sign-up'||want==='sign-in')){ openAuth(want); history.replaceState(null,'',location.pathname); }
+(async()=>{ try{ await loadState(); await verifyBillingReturn(); const q=new URLSearchParams(location.search); const want=q.get('auth'); const plan=q.get('plan');
+  if(plan&&['personal','pro','team'].includes(plan)){
+    history.replaceState(null,'',location.pathname);
+    const panel=$('scalePanel'); if(panel)panel.scrollIntoView({behavior:'smooth'});
+    if(user){ const btn=document.querySelector(`[data-plan="${plan}"]`);
+      if(btn&&!btn.disabled)billingNote('Tap “Choose '+plan[0].toUpperCase()+plan.slice(1)+'” to open secure Paystack checkout.',true); }
+    else openAuth('sign-up');
+  }
+  else if(!user&&(want==='sign-up'||want==='sign-in')){ openAuth(want); history.replaceState(null,'',location.pathname); }
  }catch(e){ $('status').textContent=e.message; } })();
 /* ---------- Visual site editor + payments ---------- */
 let currentPage='home';
@@ -808,11 +815,12 @@ function renderScale(d){
   const subLine=sub?`<p class="hint"><b>Paystack subscription:</b> ${esc(sub.status||'active')}${sub.nextPaymentDate?' · next payment '+esc(String(sub.nextPaymentDate).slice(0,10)):''}${sub.status==='active'||sub.status==='past_due'?' <button class="ghost small" id="cancelSub" type="button">Cancel auto-renewal</button>':''}</p>`:'';
   $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>₦${p.priceNgn.toLocaleString()}/mo · $${p.priceUsd} guide</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
    +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ₦${p.priceNgn.toLocaleString()} / $${p.priceUsd} guide</button>`).join('')+'</div>'
+   +'<p class="hint billing-note" id="billingNote" role="status" aria-live="polite"></p>'
    +subLine
    +'<p class="hint">Costs: create '+b.creditCosts.generate+' · business-in-a-box '+b.creditCosts.businessBox+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. Paystack only — checkout is in naira; international/dollar cards are converted by your bank and GENESIS settles in naira. Credits are granted only after Paystack confirms payment.</p>'
    +(b.ledger.length?'<div class="ledger">'+b.ledger.slice(0,5).map(l=>`<span>${esc(l.action)} ${l.credits>0?'+':''}${l.credits}</span>`).join('')+'</div>':'');
-  document.querySelectorAll('[data-plan]').forEach(btn=>btn.onclick=()=>billingCheckout({planId:btn.dataset.plan}));
-  document.querySelectorAll('[data-pack]').forEach(btn=>btn.onclick=()=>billingCheckout({packId:btn.dataset.pack}));
+  /* Plan/pack clicks are handled by one delegated listener below, so
+     re-rendering the billing panel can never leave dead buttons. */
   const cancel=$('cancelSub'); if(cancel)cancel.onclick=cancelSubscription;
   $('templateGrid').innerHTML=(d.templates||[]).map(t=>`<button class="template-card" data-template="${esc(t.id)}" type="button"><small>${esc(t.category)} · ${t.cost} credits</small><b>${esc(t.name)}</b><span>${esc(t.prompt)}</span></button>`).join('');
   document.querySelectorAll('[data-template]').forEach(btn=>btn.onclick=()=>{const t=(window.__scale.templates||[]).find(x=>x.id===btn.dataset.template);if(t){$('prompt').value=t.prompt;$('composer').scrollIntoView({behavior:'smooth'});$('prompt').focus();}});
@@ -820,29 +828,51 @@ function renderScale(d){
   if(d.whatsapp)$('whatsappLine').textContent=d.whatsapp.concept+' Status: '+(d.whatsapp.configured?'configured':'setup required ('+d.whatsapp.envNames.join(', ')+')');
 }
 
-async function billingCheckout(body){
-  try{ $('scaleNote').textContent='Opening secure Paystack checkout…';
-    const d=await api('/api/billing/checkout',{provider:'paystack',...body});
-    if(d.checkoutUrl){ $('scaleNote').textContent=(d.testMode?'Paystack test checkout — no real money moves. ':'')+'Redirecting to Paystack…'; location.href=d.checkoutUrl; return; }
-    $('scaleNote').textContent=d.note||'Paystack checkout is not ready yet. No charge was created.';
-    if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
-  }catch(e){$('scaleNote').textContent=e.message;}
+function billingNote(msg,scroll){
+  /* Feedback must appear right under the plan buttons the user just
+     tapped — scaleNote sits at the very bottom of this tall panel,
+     off-screen on a phone, which made checkout look dead. */
+  const n=$('billingNote'); if(n)n.textContent=msg;
+  if($('scaleNote'))$('scaleNote').textContent=msg;
+  if(scroll&&n)n.scrollIntoView({behavior:'smooth',block:'center'});
 }
+let checkoutBusy=false;
+async function billingCheckout(body,btn){
+  if(checkoutBusy)return;
+  if(!user){ openAuth('sign-up'); billingNote('Create your free account first, then choose a plan to pay with Paystack.',true); return; }
+  checkoutBusy=true;
+  const label=btn?btn.textContent:'';
+  if(btn){btn.disabled=true;btn.textContent='Opening Paystack…';}
+  billingNote('Opening secure Paystack checkout…');
+  try{
+    const d=await api('/api/billing/checkout',{provider:'paystack',...body});
+    if(d.checkoutUrl){ billingNote((d.testMode?'Paystack test checkout — no real money moves. ':'')+'Redirecting to Paystack…'); location.href=d.checkoutUrl; return; }
+    billingNote(d.note||'Paystack checkout is not ready yet. No charge was created.',true);
+    if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);billingNote(d.note||'Paystack checkout is not ready yet. No charge was created.',true);}
+  }catch(e){ billingNote(e.message||'Paystack checkout failed. No charge was created — tap again to retry.',true); }
+  finally{ checkoutBusy=false; if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=label;} }
+}
+document.addEventListener('click',e=>{
+  const planBtn=e.target.closest('[data-plan]');
+  if(planBtn&&!planBtn.disabled){ billingCheckout({planId:planBtn.dataset.plan},planBtn); return; }
+  const packBtn=e.target.closest('[data-pack]');
+  if(packBtn&&!packBtn.disabled){ billingCheckout({packId:packBtn.dataset.pack},packBtn); }
+});
 async function cancelSubscription(){
   try{ const d=await api('/api/billing/cancel',{});
-    $('scaleNote').textContent=d.note||'Auto-renewal cancelled.';
+    billingNote(d.note||'Auto-renewal cancelled.',true);
     if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
-  }catch(e){$('scaleNote').textContent=e.message;}
+  }catch(e){billingNote(e.message,true);}
 }
 async function verifyBillingReturn(){
   const q=new URLSearchParams(location.search);
   const reference=q.get('reference')||q.get('trxref');
   if(!reference||!user)return;
-  try{ $('scaleNote').textContent='Confirming your Paystack payment…';
+  try{ billingNote('Confirming your Paystack payment…',true);
     const d=await api('/api/billing/verify',{reference});
     if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
-    $('scaleNote').textContent=d.note||'Payment confirmed.';
-  }catch(e){ $('scaleNote').textContent=e.message; }
+    billingNote(d.note||'Payment confirmed.',true);
+  }catch(e){ billingNote(e.message,true); }
   history.replaceState(null,'',location.pathname);
 }
 
