@@ -8,6 +8,15 @@ test('asset version injected into css/js urls (cache-bust)',()=>{
   assert.ok(out.includes(`app.js?v=${ASSET_VERSION}`));
   assert.ok(out.includes(`site.js?v=${ASSET_VERSION}`));
 });
+test('railway starts node directly so SIGTERM reaches graceful shutdown',()=>{
+  /* Regression (28 Dec crash email): startCommand "npm start" put npm
+     between Railway and node. SIGTERM killed npm (exit 143), the node
+     child never got the signal, gracefulShutdown never ran, and Railway
+     reported every redeploy's old deployment as crashed. */
+  const cfg=require('../railway.json');
+  assert.equal(cfg.deploy.startCommand,'node server.js');
+  assert.equal(cfg.deploy.healthcheckPath,'/api/health');
+});
 test('live headers: html/css no-cache, health has assetVersion',async()=>{
   await new Promise(r=>server.listen(0,r));
   const base=`http://127.0.0.1:${server.address().port}`;
