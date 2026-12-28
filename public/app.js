@@ -359,7 +359,7 @@ const FALLBACK_SETUP=[
  {id:'deepgram',label:'Deepgram voice',purpose:'Transcribes spoken app descriptions',requiredEnv:['DEEPGRAM_API_KEY'],optionalEnv:[],fallback:'Browser speech recognition'},
  {id:'pinecone',label:'Pinecone memory',purpose:'Finds similar past apps for context',requiredEnv:['PINECONE_API_KEY'],optionalEnv:['PINECONE_INDEX','PINECONE_HOST'],fallback:'Local cross-app memory only'},
  {id:'box',label:'Box archive',purpose:'Archives a copy of each generated app',requiredEnv:['BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID'],optionalEnv:['BOX_FOLDER_ID','BOX_ACCESS_TOKEN'],fallback:'Workspace store only'},
- {id:'workos',label:'WorkOS sign-in',purpose:'SSO and magic-link sign-in, no passwords',requiredEnv:['WORKOS_API_KEY','WORKOS_CLIENT_ID'],optionalEnv:['WORKOS_REDIRECT_URI'],fallback:'Guest workspace — sign-in not verified'},
+ {id:'workos',label:'WorkOS sign-in (optional)',purpose:'Optional SSO / magic-link sign-in alongside email + password accounts',requiredEnv:['WORKOS_API_KEY','WORKOS_CLIENT_ID'],optionalEnv:['WORKOS_REDIRECT_URI'],fallback:'Guest workspace — sign-in not verified'},
  {id:'paystack',label:'Paystack',purpose:'GENESIS subscriptions, credits and seller checkout — naira settlement, international cards converted by the customer bank',requiredEnv:['PAYSTACK_SECRET_KEY'],optionalEnv:['PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS'],fallback:'Checkout shows setup required'}];
 function providerShape(id){
   if(!providerState) return null;
@@ -416,9 +416,7 @@ function renderProviders(){
   if(pill) pill.textContent=ready===total?'All providers ready':`${ready}/${total} providers · fallback on`;
   const workos=$('workosLine');
   if(workos){ const w=providerShape('workos');
-    workos.textContent=w&&w.configured
-      ? 'Secured by WorkOS · SSO & magic link · No password required'
-      : 'WorkOS not configured yet · guest workspace · No password required'; }
+    workos.textContent='Email + password account · password stored only as a secure hash'; }
   const payLine=$('payModeLine');
   if(payLine){ const ps=paymentModeFor('paystack');
     payLine.textContent=`Paystack only · ${ps.label}.`; }
@@ -583,17 +581,20 @@ let authMode='sign-up';
 function setAuthMode(mode){ authMode=mode==='sign-in'?'sign-in':'sign-up';
   const up=authMode==='sign-up';
   $('authTitle').textContent=up?'Create your GENESIS account':'Sign in to GENESIS';
-  $('authIntro').textContent=up?'Free to start. Your private workspace, apps, memory and approvals — no password, WorkOS verifies your email.':'Open your private workspace, apps, memory and approvals.';
+  $('authIntro').textContent=up?'Free to start. Create your account with email + password — your private workspace, apps, memory and approvals.':'Sign in with your email + password to open your private workspace.';
+  const pw=$('authPassword'); if(pw){pw.autocomplete=up?'new-password':'current-password';pw.placeholder=up?'At least 8 characters':'Your password';}
+  const nm=$('authName'); if(nm&&nm.previousElementSibling){nm.hidden=!up;nm.previousElementSibling.hidden=!up;}
   $('authSubmitLabel').textContent=up?'Create account':'Sign in';
   document.querySelectorAll('[data-auth-toggle]').forEach(b=>{const on=b.dataset.authToggle===authMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
   $('authNote').textContent=''; }
 document.querySelectorAll('[data-auth-toggle]').forEach(b=>b.onclick=()=>setAuthMode(b.dataset.authToggle));
 setAuthMode('sign-up');
+document.querySelectorAll('#authName,#authEmail,#authPassword').forEach(el=>el.addEventListener('keydown',e=>{if(e.key==='Enter')$('authSubmit').click();}));
 $('authCancel').onclick=()=>{$('authModal').hidden=true;};
 $('authModal').addEventListener('click',e=>{if(e.target.id==='authModal')$('authModal').hidden=true;});
 $('authSubmit').onclick=async()=>{
-  try{ const d=await api('/api/auth/signin',{name:$('authName').value,email:$('authEmail').value,mode:authMode});
-    if(d.requiresAuth&&d.authUrl){ $('authNote').textContent=authMode==='sign-up'?'Redirecting to WorkOS to create your account…':'Redirecting to WorkOS to verify your account…'; location.href=d.authUrl; return; }
+  try{ const d=await api('/api/auth/signin',{name:$('authName').value,email:$('authEmail').value,password:$('authPassword').value,mode:authMode});
+    if(d.requiresAuth&&d.authUrl){ $('authNote').textContent='Redirecting to WorkOS…'; location.href=d.authUrl; return; }
     user=d.user&&d.user.signedIn?{name:d.user.name,email:d.user.email}:null;
     $('authModal').hidden=true; renderAuth(); applyState(d);
     $('status').textContent=`Welcome, ${user.name}. Your private workspace is ready.`;

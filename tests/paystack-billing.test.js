@@ -417,7 +417,7 @@ test('server: guest billing 401, signed-in free/provider guard, signed webhook g
   assert.equal((await call(guest, 'POST', '/api/billing/cancel', {})).status, 401);
 
   const user = jar();
-  const signin = await call(user, 'POST', '/api/auth/signin', { name: 'Ada', email: EMAIL });
+  const signin = await call(user, 'POST', '/api/auth/signin', { name: 'Ada', email: EMAIL, password: 'ada-password-1', mode: 'sign-up' });
   assert.equal(signin.status, 200);
 
   const wrongProvider = await call(user, 'POST', '/api/billing/checkout', { planId: 'personal', provider: 'stripe' });

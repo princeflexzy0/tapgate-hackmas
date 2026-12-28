@@ -97,7 +97,7 @@ test('webhook POST classifies, records CRM, queues approval; approve labels setu
 
   const guestQueue = await call('GET', '/api/whatsapp/queue');
   assert.equal(guestQueue.status, 401);
-  const signin = await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com' });
+  const signin = await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com', password:'owner-password-1', mode:'sign-up' });
   assert.equal(signin.body.user.signedIn, true);
   const queue = await call('GET', '/api/whatsapp/queue');
   assert.equal(queue.body.crm.length, 1);

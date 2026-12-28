@@ -323,7 +323,7 @@
   <div class="sheet">
     <img class="logo" src="logo.svg" alt="">
     <h2 id="authTitle">Create your GENESIS account</h2>
-    <p id="authIntro">Free to start. Your private workspace, apps, memory and approvals — no password, WorkOS verifies your email.</p>
+    <p id="authIntro">Free to start. Create your account with email + password — your private workspace, apps, memory and approvals.</p>
     <div class="auth-toggle" role="tablist" aria-label="Account">
       <button type="button" data-auth-toggle="sign-up" aria-pressed="true">Create account</button>
       <button type="button" data-auth-toggle="sign-in" aria-pressed="false">Sign in</button>
@@ -331,10 +331,12 @@
     <label for="authName">Name</label><input id="authName" placeholder="Your name" autocomplete="name">
     <label for="authEmail">Email</label>
     <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
+    <label for="authPassword">Password</label>
+    <input id="authPassword" type="password" placeholder="At least 8 characters" autocomplete="new-password">
     <button class="primary" id="authSubmit" type="button"><span id="authSubmitLabel">Create account</span><svg class="icon sm"><use href="#i-arrow"/></svg></button>
     <button class="ghost" id="authCancel" type="button">Continue as guest</button>
     <p class="hint" id="authNote" style="text-align:center"></p>
-    <div class="workos"><svg class="icon"><use href="#i-lock"/></svg><span id="workosLine">WorkOS-ready · SSO &amp; magic link · No password required</span></div>
+    <div class="workos"><svg class="icon"><use href="#i-lock"/></svg><span id="workosLine">Email + password account · password stored only as a secure hash</span></div>
   </div>
 </div>
 <script src="app.js"></script>

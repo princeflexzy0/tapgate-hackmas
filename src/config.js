@@ -297,7 +297,7 @@ const PROVIDER_SETUP = Object.freeze([
     fallback: 'Apps stay in the workspace store only',
   }),
   Object.freeze({
-    id: 'workos', label: 'WorkOS sign-in', purpose: 'SSO and magic-link sign-in, no passwords',
+    id: 'workos', label: 'WorkOS sign-in (optional)', purpose: 'Optional SSO / magic-link sign-in alongside email + password accounts',
     requiredEnv: Object.freeze(['WORKOS_API_KEY', 'WORKOS_CLIENT_ID']),
     optionalEnv: Object.freeze(['WORKOS_REDIRECT_URI']),
     fallback: 'Guest workspace — sign-in is not verified',

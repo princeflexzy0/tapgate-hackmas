@@ -90,7 +90,7 @@ test('guest gets isolated demo, no private data, private endpoints 401', async (
 
 test('signed-in session opens private workspace; sign-out locks it again', async () => {
   const u = jar();
-  const signin = await call(u, 'POST', '/api/auth/signin', { name: 'Ada', email: 'ada@example.com' });
+  const signin = await call(u, 'POST', '/api/auth/signin', { name: 'Ada', email: 'ada@example.com', password: 'ada-password-1', mode: 'sign-up' });
   assert.equal(signin.status, 200);
   assert.equal(signin.body.user.signedIn, true);
   assert.equal(signin.body.user.key, undefined);
@@ -122,16 +122,54 @@ test('signed-in session opens private workspace; sign-out locks it again', async
   assert.equal(locked.status, 401);
 });
 
-test('account creation is discoverable and sends WorkOS sign-up mode', async () => {
+test('password account creation is discoverable and bypasses WorkOS redirect', async () => {
   const fs2 = require('node:fs'); const path2 = require('node:path');
   const read = f => fs2.readFileSync(path2.join(__dirname, '..', f), 'utf8');
   assert.match(read('public/index.html'), /data-auth-toggle="sign-up"[^>]*>Create account/);
   assert.match(read('public/app.js'), /mode:authMode/);
-  assert.match(read('public/app.js'), /authMode==='sign-up'\?'Redirecting to WorkOS to create your account/);
+  assert.match(read('public/index.html'), /id="authPassword" type="password"/);
+  assert.match(read('public/app.js'), /password:\$\('authPassword'\)\.value/);
   assert.match(read('public/landing.html'), /\/app\?auth=sign-up/);
   assert.match(read('public/landing.html'), /\/app\?auth=sign-in/);
-  // Fallback (no WorkOS) sign-up creates the private session account.
+  // Password sign-up creates the private session account (no WorkOS needed).
   const u = jar();
-  const up = await call(u, 'POST', '/api/auth/signin', { name: 'New User', email: 'new@example.com', mode: 'sign-up' });
+  const up = await call(u, 'POST', '/api/auth/signin', { name: 'New User', email: 'new@example.com', password: 'new-password-1', mode: 'sign-up' });
   assert.equal(up.status, 200); assert.equal(up.body.user.signedIn, true); assert.ok(u.has('genesis_session'));
+});
+
+test('password accounts: duplicate, wrong password, email-only and hash storage', async () => {
+  const u = jar();
+  const up = await call(u, 'POST', '/api/auth/signin',
+    { name: 'Pw User', email: 'pw@example.com', password: 'correct-horse-9', mode: 'sign-up' });
+  assert.equal(up.status, 200); assert.equal(up.body.user.signedIn, true);
+  assert.ok(!JSON.stringify(up.body).includes('correct-horse-9'));
+  assert.ok(!JSON.stringify(up.body).match(/"algo":"scrypt"|"salt":"[0-9a-f]+"|"password":\{/));
+
+  const dup = await call(jar(), 'POST', '/api/auth/signin',
+    { name: 'Pw User', email: 'pw@example.com', password: 'another-password-1', mode: 'sign-up' });
+  assert.equal(dup.status, 409);
+
+  const wrong = await call(jar(), 'POST', '/api/auth/signin',
+    { email: 'pw@example.com', password: 'wrong-password-1', mode: 'sign-in' });
+  assert.equal(wrong.status, 401);
+
+  // Email alone never signs in any more.
+  const emailOnly = await call(jar(), 'POST', '/api/auth/signin',
+    { name: 'Pw User', email: 'pw@example.com', mode: 'sign-in' });
+  assert.equal(emailOnly.status, 400);
+
+  const short = await call(jar(), 'POST', '/api/auth/signin',
+    { email: 'short@example.com', password: 'short', mode: 'sign-up' });
+  assert.equal(short.status, 400);
+
+  const back = jar();
+  const signin = await call(back, 'POST', '/api/auth/signin',
+    { email: 'pw@example.com', password: 'correct-horse-9', mode: 'sign-in' });
+  assert.equal(signin.status, 200); assert.equal(signin.body.user.signedIn, true);
+  assert.ok(back.has('genesis_session'));
+
+  // State file holds only a scrypt hash, never the plaintext password.
+  const raw = fs.readFileSync(process.env.STATE_FILE, 'utf8');
+  assert.ok(!raw.includes('correct-horse-9'));
+  assert.match(raw, /"algo": "scrypt"/);
 });

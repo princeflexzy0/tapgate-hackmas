@@ -99,6 +99,44 @@ function createSession(req,res,key,email,name){
   return token;
 }
 function userKeyForEmail(email){ return 'u_'+crypto.createHash('sha256').update(String(email).toLowerCase()).digest('hex').slice(0,24); }
+/* ---- Password accounts (primary sign-in) ----
+   WorkOS redirect was never allowlisted in production, so account
+   creation dead-ended on "Invalid Redirect URI" with no password
+   field at all. Email+password accounts now work standalone:
+   scrypt-hashed (never plaintext, never returned by any API),
+   generic sign-in errors, per email+IP failure lockout.
+   WorkOS remains an optional extra route when configured. */
+const authFailures=new Map();
+function authError(message,statusCode){ const e=new Error(message); e.statusCode=statusCode; return e; }
+function hashPassword(password){
+  const salt=crypto.randomBytes(16);
+  const hash=crypto.scryptSync(String(password),salt,64,{N:16384,r:8,p:1});
+  return {algo:'scrypt',salt:salt.toString('hex'),hash:hash.toString('hex'),createdAt:Date.now()};
+}
+function verifyPassword(password,stored){
+  if(!stored||stored.algo!=='scrypt'||!stored.salt||!stored.hash) return false;
+  try{
+    const expected=Buffer.from(stored.hash,'hex');
+    const actual=crypto.scryptSync(String(password),Buffer.from(stored.salt,'hex'),expected.length,{N:16384,r:8,p:1});
+    return actual.length===expected.length && crypto.timingSafeEqual(actual,expected);
+  }catch{ return false; }
+}
+function authRateKey(req,email){
+  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
+  return email+'|'+ip;
+}
+function checkAuthRate(req,email){
+  const rec=authFailures.get(authRateKey(req,email));
+  if(rec&&rec.count>=10&&Date.now()-rec.firstAt<15*60*1000)
+    throw authError('Too many failed sign-in attempts — wait 15 minutes and try again.',429);
+}
+function noteAuthFailure(req,email){
+  const k=authRateKey(req,email); const now=Date.now();
+  const rec=authFailures.get(k);
+  if(!rec||now-rec.firstAt>=15*60*1000) authFailures.set(k,{count:1,firstAt:now});
+  else rec.count+=1;
+  if(authFailures.size>5000) for(const [key,v] of authFailures) if(now-v.firstAt>=15*60*1000) authFailures.delete(key);
+}
 function library(s, key){
   const g=genesisState(s);
   if(key==='guest') return g;
@@ -132,8 +170,8 @@ function publicState(req, s, key, auth){ auth=auth||{signedIn:key.startsWith('u_
     memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), paystack:paystackBilling.billingStatus(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
-    auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
-      note:'Private workspace requires a server session from WorkOS sign-in. Guest demo is isolated and limited. No password is ever asked or stored.'} };
+    auth:{provider:'password',mode:'email-password',workosConfigured:Boolean(status.workos?.configured),
+      note:'Create an account with email + password (stored only as a scrypt hash). Guest demo is isolated and limited.'} };
 }
 function findOwned(lib, appId){
   const i=lib.apps.findIndex(a=>a.id===(appId||lib.activeId));
@@ -217,21 +255,54 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req);
       const email=String(body.email||'').trim().toLowerCase();
       const name=String(body.name||'').trim().slice(0,60) || email.split('@')[0];
-      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email to sign in');
-      if(body.password) throw new Error('GENESIS never asks for a password — WorkOS magic link / SSO handles sign-in');
-      if(configStatus().workos.configured){
+      const mode=body.mode==='sign-up'?'sign-up':'sign-in';
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter a valid email');
+      /* Optional WorkOS route (only when explicitly chosen). */
+      if(body.method==='workos'){
+        if(!configStatus().workos.configured) throw authError('WorkOS sign-in is not configured — use email + password.',400);
         const oauthState=crypto.randomBytes(24).toString('hex');
         setCookie(req,res,'genesis_oauth_state',oauthState,600);
-        const wa=await providers.workosAuthUrl({loginHint:email,redirectUri:baseUrl(req)+'/auth/callback',state:oauthState,screenHint:body.mode==='sign-up'?'sign-up':'sign-in'});
+        const wa=await providers.workosAuthUrl({loginHint:email,redirectUri:baseUrl(req)+'/auth/callback',state:oauthState,screenHint:mode==='sign-up'?'sign-up':'sign-in'});
         if(!wa.url||wa.mock) throw new Error('WorkOS sign-in is configured but no authorization URL was returned');
         return json(res,200,{requiresAuth:true,authUrl:wa.url,user:{name:'Guest',email:'',signedIn:false,guest:true},
-          note:'Continue with WorkOS to verify your account. Your private workspace opens only after verification.'});
+          note:'Continue with WorkOS to verify your account.'});
       }
+      const password=String(body.password||'');
+      if(password.length<8) throw authError('Enter a password of at least 8 characters.',400);
+      if(password.length>200) throw authError('Password is too long (max 200 characters).',400);
+      checkAuthRate(req,email);
       const userKey=userKeyForEmail(email);
-      const state=memory.update(s=>{ const lib=library(s,userKey); lib.name=name; lib.email=email; });
-      createSession(req,res,userKey,email,name);
-      const signedAuth={key:userKey,signedIn:true,guest:false,email,name};
-      return json(res,200,{...publicState(req,state,userKey,signedAuth),verified:{verified:false,mode:'fallback',note:'WorkOS not configured — local fallback session'},authUrl:null,note:'Signed in (fallback). Your library is private to this account.'});
+      let outcome=null;
+      const state=memory.update(s=>{
+        const g=genesisState(s); const existing=g.users[userKey];
+        if(mode==='sign-up'){
+          if(existing&&existing.password){ outcome='exists'; return; }
+          if(existing&&(existing.apps?.length||existing.billing?.plan&&existing.billing.plan!=='free')){
+            /* Pre-password workspace with real data: never let a stranger
+               claim it by setting a password. Owner uses WorkOS/support. */
+            outcome='claim-blocked'; return;
+          }
+          const lib=library(s,userKey);
+          lib.name=name; lib.email=email; lib.password=hashPassword(password);
+          outcome='created';
+        }else{
+          if(!existing||!existing.password||!verifyPassword(password,existing.password)){ outcome='bad-credentials'; return; }
+          if(name&&name!==email.split('@')[0]&&!existing.name) existing.name=name;
+          existing.email=email;
+          outcome='signed-in';
+        }
+      });
+      if(outcome==='exists') throw authError('An account with this email already exists — sign in instead.',409);
+      if(outcome==='claim-blocked') throw authError('This email already has a GENESIS workspace from before password accounts. Sign in with WorkOS or contact support to add a password.',409);
+      if(outcome==='bad-credentials'){ noteAuthFailure(req,email);
+        throw authError('Email or password is incorrect. New here? Create an account first.',401); }
+      authFailures.delete(authRateKey(req,email));
+      const lib=library(state,userKey);
+      createSession(req,res,userKey,email,lib.name||name);
+      const signedAuth={key:userKey,signedIn:true,guest:false,email,name:lib.name||name};
+      return json(res,200,{...publicState(req,state,userKey,signedAuth),
+        verified:{verified:true,mode:'email-password'},
+        note:outcome==='created'?'Account created. Your private workspace is ready.':'Signed in. Your private workspace is ready.'});
     }
     if(url.pathname==='/auth/callback'&&req.method==='GET'){
       const cookies=parseCookies(req);
