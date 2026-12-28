@@ -5,7 +5,7 @@
 <meta name="description" content="GENESIS turns one sentence into private, living software: created by describing it, evolved by talking to it, published when you are ready, and exportable at any time.">
 <link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="logo.svg">
 <link rel="stylesheet" href="styles.css"></head>
-<body class="landing">
+<body class="landing" id="top">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/></symbol>
 <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
@@ -62,6 +62,10 @@
         <li><svg class="icon sm"><use href="#i-check-circle"/></svg>Nothing leaves without your approval</li>
         <li><svg class="icon sm"><use href="#i-download"/></svg>Export everything, any time</li>
       </ul>
+      <div class="lp-ticker" aria-hidden="true"><div class="lp-ticker-track">
+        <span>Business-in-a-Box</span><i>✦</i><span>WhatsApp agent</span><i>✦</i><span>Client CRM</span><i>✦</i><span>Bookings</span><i>✦</i><span>Payments</span><i>✦</i><span>Custom domain</span><i>✦</i><span>Export &amp; own it</span><i>✦</i>
+        <span>Business-in-a-Box</span><i>✦</i><span>WhatsApp agent</span><i>✦</i><span>Client CRM</span><i>✦</i><span>Bookings</span><i>✦</i><span>Payments</span><i>✦</i><span>Custom domain</span><i>✦</i><span>Export &amp; own it</span><i>✦</i>
+      </div></div>
       <figure class="visual-frame visual-hero" data-reveal><span class="visual-chips"><span>Business-in-a-Box</span><span>Private by default</span><span>Approval-locked</span></span><img data-visual src="visuals/hero-business-owner-960.webp" srcset="visuals/hero-business-owner-640.webp 640w, visuals/hero-business-owner-960.webp 960w, visuals/hero-business-owner-1280.webp 1280w" sizes="(max-width:760px) 100vw, 1100px" alt="A GENESIS workspace with living apps created from one description" loading="eager" fetchpriority="high" decoding="async" width="1280" height="720"><figcaption>One sentence in. A working business out.<small>Site, store, bookings, CRM and payments — created, run and evolved by talking to GENESIS.</small></figcaption></figure>
 <!-- Live product preview, built in HTML -->
       <div class="lp-preview" id="product">
@@ -116,6 +120,12 @@
       </div>
     </div>
   </section>
+
+  <section class="lp-flow" aria-label="How GENESIS works in three steps"><div class="lp-wrap lp-flow-grid">
+    <div><b>01</b><span>Describe</span><p>Voice or text, one sentence.</p></div>
+    <div><b>02</b><span>Approve</span><p>Nothing leaves without your tap.</p></div>
+    <div><b>03</b><span>Publish &amp; get paid</span><p>Your link, your domain, your account.</p></div>
+  </div></section>
 
   <!-- How it works -->
   <section class="lp-section" id="how">
@@ -312,28 +322,44 @@
   <!-- Final CTA -->
   <section class="lp-final">
     <div class="lp-wrap">
-      <div class="lp-final-card">
-        <img src="logo.svg" alt="">
-        <h2>Your next tool is one sentence away.</h2>
-        <p>Describe the app you wish existed. GENESIS will build it, run it, and keep it evolving with you.</p>
-        <a class="primary lp-btn-lg" href="index.html">Start free<svg class="icon sm"><use href="#i-arrow"/></svg></a>
-        <small>No card required · Private by default · Export any time</small>
+      <div class="lp-final-card" data-reveal>
+        <div class="lp-final-copy">
+          <p class="lp-final-eyebrow">Start with one sentence</p>
+          <h2>Your next tool is<br><em>one sentence away.</em></h2>
+          <p>Describe the app you wish existed. GENESIS will build it, run it, and keep it evolving with you.</p>
+          <ul class="lp-final-checks"><li>No card required</li><li>Private by default</li><li>Export any time</li></ul>
+        </div>
+        <form class="lp-final-form" action="index.html" method="get">
+          <label for="finalPrompt">What should GENESIS build first?</label>
+          <textarea id="finalPrompt" name="prompt" rows="3" placeholder="Bookings, payments and WhatsApp replies for my salon…"></textarea>
+          <button class="lp-final-submit" type="submit">Create my first app <span aria-hidden="true">→</span></button>
+          <a class="lp-final-secondary" href="pricing.html">See plans &amp; credits</a>
+          <small>Guest demo first · Sign in only for your private workspace</small>
+        </form>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="lp-footer">
+<footer class="lp-footer lp-mega-footer">
   <div class="lp-wrap">
-    <div class="footgrid">
-      <div><div class="footbrand"><img src="logo.svg" alt=""><strong>GENESIS</strong></div><p>The private software factory. Describe it. It lives.</p></div>
-      <div><b>Product</b><a href="#product">Product</a><a href="#how">How it works</a><a href="#publish">Publish</a><a href="pricing.html">Pricing</a><a href="index.html">Open workspace</a></div>
-      <div><b>Company</b><a href="about.html">About</a><a href="contact.html">Contact</a><a href="security.html">Security</a></div>
-      <div><b>Legal</b><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="cookies.html">Cookies</a><a href="refunds.html">Refunds</a></div>
+    <div class="lp-foot-top">
+      <div class="lp-foot-lede"><div class="footbrand"><img src="logo.svg" alt=""><strong>GENESIS</strong></div>
+      <p>The private software factory for businesses that would rather describe it than code it.</p>
+      <a class="lp-foot-cta" href="index.html">Start free <span aria-hidden="true">→</span></a>
+      <span class="lp-foot-status"><i></i>Workspace live · Guest demo open</span></div>
+      <nav class="lp-foot-cols" aria-label="Footer">
+        <div><b>Product</b><a href="#product">Product</a><a href="#how">How it works</a><a href="#publish">Publish</a><a href="pricing.html">Pricing</a><a href="index.html">Open workspace</a></div>
+        <div><b>Build</b><a href="index.html#whatsappPanel">WhatsApp agent</a><a href="#providers">Providers</a><a href="help.html">Help &amp; instructions</a><a href="#faq">FAQ</a></div>
+        <div><b>Company</b><a href="about.html">About</a><a href="contact.html">Contact</a><a href="security.html">Security</a></div>
+        <div><b>Legal</b><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="cookies.html">Cookies</a><a href="refunds.html">Refunds</a></div>
+      </nav>
     </div>
-    <div class="footbase"><span>© 2026 GENESIS</span><span>Describe it. It lives.</span></div>
+    <div class="lp-foot-word" aria-hidden="true">GENESIS</div>
+    <div class="footbase"><span>© <span data-year>2026</span> GENESIS</span><span>Describe it. <em>It lives.</em></span><a href="#top" data-back-top>Back to top ↑</a></div>
   </div>
 </footer>
+<a class="lp-sticky-cta" href="index.html" data-sticky-cta><span>Build your first app</span><b>Start free →</b></a>
 
 <script>
 'use strict';

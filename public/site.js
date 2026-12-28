@@ -41,3 +41,32 @@
     window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
   }
 })();
+
+/* Revamp: scroll progress, sticky CTA, footer year/back-to-top. */
+(function(){
+  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bar=document.createElement('div');bar.className='lp-progress';bar.setAttribute('aria-hidden','true');
+  document.body.appendChild(bar);
+  var cta=document.querySelector('[data-sticky-cta]');
+  var ticking=false;
+  function update(){
+    ticking=false;
+    var max=document.documentElement.scrollHeight-window.innerHeight;
+    var p=max>0?Math.min(1,window.scrollY/max):0;
+    bar.style.transform='scaleX('+p+')';
+    if(cta)cta.classList.toggle('show',window.scrollY>520&&p<0.92);
+  }
+  window.addEventListener('scroll',function(){
+    if(!ticking){ticking=true;requestAnimationFrame(update);}
+  },{passive:true});
+  update();
+  document.querySelectorAll('[data-year]').forEach(function(el){
+    el.textContent=String(new Date().getFullYear());
+  });
+  document.querySelectorAll('[data-back-top]').forEach(function(a){
+    a.addEventListener('click',function(e){
+      e.preventDefault();
+      window.scrollTo({top:0,behavior:reduced?'auto':'smooth'});
+    });
+  });
+})();
