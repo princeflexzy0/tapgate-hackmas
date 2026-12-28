@@ -1350,3 +1350,29 @@ input:focus,select:focus,textarea:focus{border-color:#0c3b34!important;outline-c
   .lp-sticky-cta{transition:none}
   .lp-step:hover,.lp-features article:hover,.lp-publish-card:hover{transform:none}
 }
+
+/* Mobile overflow fix 2026-12-28 — publish/domain/export cards
+   cut off right on phone (Princeflexzy screenshot). Grid 1fr is
+   minmax(auto,1fr): nowrap DNS/export min-content forced cards
+   wider than viewport. Force shrinkable tracks + wrapping. */
+.lp-publish-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lp-publish-card,.lp-mini,.lp-step,.lp-features article,.lp-provider{min-width:0;max-width:100%}
+.lp-publish-card>p,.lp-mini-status{overflow-wrap:break-word}
+.lp-mini-row{min-width:0}
+.lp-mini-row code{overflow-wrap:anywhere;white-space:normal;word-break:break-all}
+.lp-mini-dns span{grid-template-columns:46px minmax(0,1fr) minmax(0,1.2fr)}
+.lp-mini-dns code{min-width:0;overflow-wrap:anywhere;white-space:normal;word-break:break-all}
+.lp-mini-exports{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lp-mini-exports span{min-width:0;padding:11px 4px}
+.lp-mini-exports small{display:block;overflow-wrap:break-word;line-height:1.35}
+@media(max-width:860px){
+  .lp-steps,.lp-publish-grid,.lp-plans,.lp-features{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+  .lp-wrap{width:calc(100% - 32px);max-width:100%}
+  .lp-section-head h2,.lp-section-head p{overflow-wrap:break-word}
+  .lp-mini{padding:14px}
+  .lp-mini-btn{padding:0 10px}
+  .lp-mini-dns span{gap:6px;padding:8px 9px;font-size:11.5px}
+  .lp-mega-footer{padding-bottom:110px}
+}
