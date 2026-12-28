@@ -303,15 +303,9 @@ const PROVIDER_SETUP = Object.freeze([
     fallback: 'Guest workspace — sign-in is not verified',
   }),
   Object.freeze({
-    id: 'stripe', label: 'Stripe Connect', purpose: 'Global customer checkout to the seller account',
-    requiredEnv: Object.freeze(['STRIPE_SECRET_KEY', 'STRIPE_CONNECT_CLIENT_ID', 'GENESIS_COMMISSION_BPS']),
-    optionalEnv: Object.freeze([]),
-    fallback: 'Checkout shows “setup required” — no payment is taken',
-  }),
-  Object.freeze({
-    id: 'paystack', label: 'Paystack', purpose: 'Nigeria/Africa customer checkout to the seller subaccount',
-    requiredEnv: Object.freeze(['PAYSTACK_SECRET_KEY', 'GENESIS_COMMISSION_BPS']),
-    optionalEnv: Object.freeze([]),
+    id: 'paystack', label: 'Paystack', purpose: 'GENESIS subscriptions, credits and seller checkout — naira settlement, international cards converted by the customer bank',
+    requiredEnv: Object.freeze(['PAYSTACK_SECRET_KEY']),
+    optionalEnv: Object.freeze(['PAYSTACK_PLAN_PERSONAL', 'PAYSTACK_PLAN_PRO', 'PAYSTACK_PLAN_TEAM', 'GENESIS_COMMISSION_BPS']),
     fallback: 'Checkout shows “setup required” — no payment is taken',
   }),
 ]);
@@ -337,7 +331,6 @@ function readinessSummary(statusShape, paymentsShape) {
     ['pinecone', statusShape?.pinecone],
     ['box', statusShape?.box],
     ['workos', statusShape?.workos],
-    ['stripe', paymentsShape?.stripe],
     ['paystack', paymentsShape?.paystack],
   ];
   const configured = entries.filter(([, s]) => s && s.configured).map(([id]) => id);

@@ -67,7 +67,7 @@ test('guest gets isolated demo, no private data, private endpoints 401', async (
     ['POST', '/api/genesis/publish', { appId }],
     ['POST', '/api/genesis/domain', { appId, domain: 'app.example.com' }],
     ['GET', `/api/genesis/export?appId=${appId}&format=json`],
-    ['POST', '/api/billing/checkout', { planId: 'personal', provider: 'flutterwave' }],
+    ['POST', '/api/billing/checkout', { planId: 'personal', provider: 'paystack' }],
     ['POST', '/api/tools/logo', { brand: 'Demo' }],
     ['GET', '/api/whatsapp/queue'],
     ['POST', '/api/whatsapp/approve', { draftId: 'x', actor: 'owner' }],

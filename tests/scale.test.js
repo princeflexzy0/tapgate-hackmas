@@ -38,6 +38,8 @@ test('whatsapp and agensi honest status',()=>{
   const a=scale.agensiPackage('https://example.com');
   assert.equal(a.creatorSharePercent,70);assert.equal(a.status,'package_prepared_not_submitted');
 });
-test('billing rails include flutterwave',()=>{
-  assert.ok(scale.billingRails().some(r=>r.id==='flutterwave'));
+test('billing rails are Paystack only',()=>{
+  assert.deepEqual(scale.billingRails().map(r=>r.id),['paystack']);
+  assert.equal(scale.billingState({}).provider,'paystack');
+  assert.equal(scale.billingState({}).currency,'NGN');
 });

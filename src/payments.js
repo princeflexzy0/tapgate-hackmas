@@ -1,7 +1,10 @@
 'use strict';
 
 /**
- * Marketplace checkout adapters for Stripe Connect and Paystack.
+ * Paystack-only marketplace checkout adapter.
+ * GENESIS subscriptions/credit packs live in src/paystackBilling.js; this
+ * module is the generated-site split checkout (seller subaccount + GENESIS
+ * commission). No other gateway is offered.
  *
  * Secrets are read from the supplied environment only and are used solely in
  * the Authorization header of the provider request. Status results contain
@@ -9,7 +12,6 @@
  * raw provider response bodies.
  */
 
-const STRIPE_CHECKOUT_URL = 'https://api.stripe.com/v1/checkout/sessions';
 const PAYSTACK_INITIALIZE_URL = 'https://api.paystack.co/transaction/initialize';
 const MAX_BPS = 10_000;
 
@@ -37,43 +39,30 @@ function commissionBps(env) {
 function paymentStatus(env = process.env) {
   const source = env || {};
   const commissionConfigured = commissionBps(source) !== null;
-
-  const stripeSecretKeyConfigured = Boolean(clean(source.STRIPE_SECRET_KEY));
-  const stripeConnectClientIdConfigured = Boolean(clean(source.STRIPE_CONNECT_CLIENT_ID));
-  const stripeConfigured = stripeSecretKeyConfigured
-    && stripeConnectClientIdConfigured
-    && commissionConfigured;
-
-  const paystackSecretKeyConfigured = Boolean(clean(source.PAYSTACK_SECRET_KEY));
-  const paystackConfigured = paystackSecretKeyConfigured && commissionConfigured;
-
+  const secretKeyConfigured = Boolean(clean(source.PAYSTACK_SECRET_KEY));
   return {
-    configured: stripeConfigured || paystackConfigured,
-    stripe: {
-      configured: stripeConfigured,
-      secretKeyConfigured: stripeSecretKeyConfigured,
-      connectClientIdConfigured: stripeConnectClientIdConfigured,
-      commissionConfigured,
-    },
+    // GENESIS' own billing needs only the secret key. Seller split
+    // checkout additionally needs the commission setting.
+    configured: secretKeyConfigured,
     paystack: {
-      configured: paystackConfigured,
-      secretKeyConfigured: paystackSecretKeyConfigured,
+      configured: secretKeyConfigured,
+      secretKeyConfigured,
       commissionConfigured,
+      marketplaceConfigured: secretKeyConfigured && commissionConfigured,
     },
   };
 }
 
 /**
  * Test/live mode derived from the key *prefix only* — the key value itself
- * is never returned. Stripe and Paystack both use `sk_test_` / `sk_live_`
- * (Stripe also issues restricted `rk_test_` / `rk_live_` keys). Anything
- * else configured is honestly labelled `unknown` rather than guessed.
+ * is never returned. Paystack uses `sk_test_` / `sk_live_`; anything else
+ * configured is honestly labelled `unknown` rather than guessed.
  */
 function keyMode(value) {
   const key = clean(value);
   if (!key) return 'unconfigured';
-  if (/^(sk|rk)_test_/.test(key)) return 'test';
-  if (/^(sk|rk)_live_/.test(key)) return 'live';
+  if (/^sk_test_/.test(key)) return 'test';
+  if (/^sk_live_/.test(key)) return 'live';
   return 'unknown';
 }
 
@@ -93,15 +82,8 @@ function modeInfo(mode) {
  * paymentStatus(), whose leaves stay booleans only.
  */
 function paymentMode(env = process.env) {
-  const source = env || {};
-  const stripe = modeInfo(keyMode(source.STRIPE_SECRET_KEY));
-  const paystack = modeInfo(keyMode(source.PAYSTACK_SECRET_KEY));
-  return {
-    stripe,
-    paystack,
-    anyTestMode: stripe.testMode || paystack.testMode,
-    anyLiveMode: stripe.liveMode || paystack.liveMode,
-  };
+  const paystack = modeInfo(keyMode((env || {}).PAYSTACK_SECRET_KEY));
+  return { paystack, anyTestMode: paystack.testMode, anyLiveMode: paystack.liveMode };
 }
 
 /**
@@ -129,11 +111,9 @@ function calculateCommission(amountMinor, bps) {
 function normalizeProvider(value) {
   const provider = clean(value)?.toLowerCase().replace(/[\s_]+/g, '-');
   if (!provider) return null;
-  if (provider === 'stripe' || provider === 'stripe-connect') return 'stripe';
   if (provider === 'paystack') return 'paystack';
-  throw new TypeError('provider must be "stripe" or "paystack"');
+  throw new TypeError('provider must be "paystack" — GENESIS payments are Paystack only');
 }
-
 function validateUrl(value, field) {
   const url = clean(value);
   if (!url) return undefined;
@@ -199,53 +179,6 @@ function providerError(provider, response, message) {
 function modeFields(env, provider) {
   const info = paymentMode(env)[provider];
   return { mode: info.mode, testMode: info.testMode, modeLabel: info.label };
-}
-
-async function createStripeCheckout(input, env, fetchImpl, commissionMinor) {
-  const form = new URLSearchParams();
-  form.set('mode', 'payment');
-  form.set('success_url', input.successUrl);
-  form.set('cancel_url', input.cancelUrl);
-  if (input.email) form.set('customer_email', input.email);
-  form.set('line_items[0][quantity]', '1');
-  form.set('line_items[0][price_data][currency]', input.currency.toLowerCase());
-  form.set('line_items[0][price_data][unit_amount]', String(input.amountMinor));
-  form.set('line_items[0][price_data][product_data][name]', input.productName);
-  // Destination charge: the connected account receives the payment and the
-  // platform keeps application_fee_amount as its commission.
-  form.set('payment_intent_data[application_fee_amount]', String(commissionMinor));
-  form.set('payment_intent_data[transfer_data][destination]', input.connectedAccountId);
-
-  const response = await fetchImpl(STRIPE_CHECKOUT_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${clean(env.STRIPE_SECRET_KEY)}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: form.toString(),
-  });
-  const data = await readJson(response);
-  if (!response || !response.ok) throw providerError('stripe', response);
-  if (!data || !clean(data.id) || !clean(data.url)) {
-    throw providerError('stripe', response, 'stripe checkout failed (invalid response)');
-  }
-
-  return {
-    status: 'created',
-    setupRequired: false,
-    configured: true,
-    provider: 'stripe',
-    id: data.id,
-    sessionId: data.id,
-    checkoutUrl: data.url,
-    url: data.url,
-    amountMinor: input.amountMinor,
-    currency: input.currency,
-    commissionMinor,
-    applicationFeeAmount: commissionMinor,
-    ...modeFields(env, 'stripe'),
-    mock: false,
-  };
 }
 
 async function createPaystackCheckout(input, env, fetchImpl, commissionMinor) {
@@ -323,14 +256,13 @@ function prepareCheckout(input = {}, env = process.env) {
   if (currencyInput && !/^[A-Za-z]{3}$/.test(currencyInput)) {
     throw new TypeError('currency must be a three-letter currency code');
   }
-  const currency = (currencyInput || (provider === 'paystack' ? 'NGN' : 'USD')).toUpperCase();
+  const currency = (currencyInput || 'NGN').toUpperCase();
 
   const normalized = {
     amountMinor: amountMinor ?? undefined,
     currency,
     email: validateEmail(input.email),
     productName: (clean(input.productName) || 'GENESIS purchase').slice(0, 250),
-    connectedAccountId: clean(input.connectedAccountId),
     paystackSubaccount: clean(input.paystackSubaccount),
     successUrl: validateUrl(input.successUrl, 'successUrl'),
     cancelUrl: validateUrl(input.cancelUrl, 'cancelUrl'),
@@ -351,24 +283,12 @@ function prepareCheckout(input = {}, env = process.env) {
   if (!provider) {
     missing.push('provider');
   } else {
-    if (provider === 'stripe') {
-      if (!clean(source.STRIPE_SECRET_KEY)) missing.push('STRIPE_SECRET_KEY');
-      if (!clean(source.STRIPE_CONNECT_CLIENT_ID)) missing.push('STRIPE_CONNECT_CLIENT_ID');
-    } else if (!clean(source.PAYSTACK_SECRET_KEY)) {
-      missing.push('PAYSTACK_SECRET_KEY');
-    }
+    if (!clean(source.PAYSTACK_SECRET_KEY)) missing.push('PAYSTACK_SECRET_KEY');
     if (bps === null) missing.push('GENESIS_COMMISSION_BPS');
     if (normalized.amountMinor === undefined) missing.push('amountMinor');
-    if (provider === 'stripe') {
-      if (!normalized.connectedAccountId) missing.push('connectedAccountId');
-      if (!normalized.successUrl) missing.push('successUrl');
-      if (!normalized.cancelUrl) missing.push('cancelUrl');
-    } else {
-      if (!normalized.paystackSubaccount) missing.push('paystackSubaccount');
-      if (!normalized.email) missing.push('email');
-    }
+    if (!normalized.paystackSubaccount) missing.push('paystackSubaccount');
+    if (!normalized.email) missing.push('email');
   }
-
   return { provider, normalized, bps, details, missing, modeInfo: modeInfoForProvider };
 }
 
@@ -423,9 +343,7 @@ async function createCheckout(input = {}, deps = {}) {
     throw new TypeError('fetchImpl must be a function');
   }
 
-  return provider === 'stripe'
-    ? createStripeCheckout(normalized, env, fetchImpl, details.commissionMinor)
-    : createPaystackCheckout(normalized, env, fetchImpl, details.commissionMinor);
+  return createPaystackCheckout(normalized, env, fetchImpl, details.commissionMinor);
 }
 
 module.exports = {

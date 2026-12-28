@@ -18,6 +18,7 @@ const { configStatus, providerSetup, readinessSummary } = require('./src/config'
 const publish = require('./src/publish');
 const site = require('./src/site');
 const payments = require('./src/payments');
+const paystackBilling = require('./src/paystackBilling');
 const voice = require('./src/voice');
 const scale = require('./src/scale');
 const whatsapp = require('./src/whatsapp');
@@ -49,6 +50,9 @@ function genesisState(s){
   if(!s.genesis.waitlist) s.genesis.waitlist=[];
   if(!s.genesis.users) s.genesis.users={};
   if(!s.genesis.sessions) s.genesis.sessions={};
+  if(!s.genesis.billingTransactions) s.genesis.billingTransactions={};
+  if(!s.genesis.paystackPlans) s.genesis.paystackPlans={};
+  if(!s.genesis.paystackSubscriptions) s.genesis.paystackSubscriptions={};
   return s.genesis;
 }
 /* ---- Auth: private workspace = server session only ----
@@ -125,7 +129,7 @@ function publicState(req, s, key, auth){ auth=auth||{signedIn:key.startsWith('u_
   return { genesis:{apps:decorateAll(req,lib.apps),activeId:lib.activeId},
     user: auth.signedIn ? {name:lib.name||auth.name||'Member',email:lib.email||auth.email||'',signedIn:true,guest:false}
       : {name:'Guest',email:'',signedIn:false,guest:true,demo:true},
-    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
+    memory:auth.signedIn?extractMemory(lib.apps):{people:[],organisations:[],categories:[],places:[],appCount:0,recordCount:0}, pricing:scale.PLANS, billing:scale.billingState(lib), templates:scale.TEMPLATES,businessBox:scale.BUSINESS_BOX, help:scale.HELP, whatsapp:{...scale.whatsappState(),...whatsapp.whatsappStatus()}, runware:runware.runwareStatus(), agensi:scale.agensiPackage(baseUrl(req)), billingRails:scale.billingRails(), paystack:paystackBilling.billingStatus(), domainCandidates:scale.DOMAIN_CANDIDATES, connectors:status, providers:status,
     payments:ready.payments, paymentModes:ready.paymentModes,
     providerSetup:ready.providerSetup, readiness:ready.readiness,
     auth:{provider:'WorkOS',mode:status.workos?.mode||'fallback',
@@ -173,7 +177,7 @@ const server = http.createServer(async (req,res)=>{
     }
     if(url.pathname==='/api/config/status'&&req.method==='GET'){ const ready=providerReadiness();
       return json(res,200,{...ready,publicBaseUrl:baseUrl(req),customDomainTarget:domainTarget(req),
-        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','WHATSAPP_OWNER_EMAIL','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
+        envNames:['OPENAI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','ANTHROPIC_API_KEY','GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL','DEEPGRAM_API_KEY','PINECONE_API_KEY','PINECONE_HOST','PINECONE_INDEX','BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID','BOX_ACCESS_TOKEN','BOX_FOLDER_ID','WORKOS_API_KEY','WORKOS_CLIENT_ID','PAYSTACK_SECRET_KEY','PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS','GENESIS_PUBLIC_BASE_URL','GENESIS_CUSTOM_DOMAIN_TARGET','WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','WHATSAPP_APP_SECRET','WHATSAPP_API_VERSION','WHATSAPP_OWNER_EMAIL','RUNWARE_API_KEY','RUNWARE_IMAGE_MODEL','RUNWARE_VIDEO_MODEL']}); }
     if(url.pathname==='/api/providers/test'&&req.method==='POST'){
       // Safe configuration test: reads env presence only. It never calls a
       // provider, never creates a checkout, and returns booleans, mode
@@ -183,21 +187,18 @@ const server = http.createServer(async (req,res)=>{
       const amountMinor=Number.isSafeInteger(body.amountMinor)&&body.amountMinor>0
         ? Math.min(body.amountMinor,100000000) : 10000;
       const checks=ready.providerSetup.map(g=>{
-        const shape=g.id==='stripe'||g.id==='paystack' ? ready.payments[g.id] : ready.providers[g.id];
+        const shape=g.id==='paystack' ? ready.payments[g.id] : ready.providers[g.id];
         const configured=Boolean(shape&&shape.configured);
         return { id:g.id,label:g.label,configured,ok:configured,
-          mode:(g.id==='stripe'||g.id==='paystack') ? ready.paymentModes[g.id].mode
+          mode:g.id==='paystack' ? ready.paymentModes[g.id].mode
             : (shape&&shape.mode)||'fallback',
-          modeLabel:(g.id==='stripe'||g.id==='paystack') ? ready.paymentModes[g.id].label : null,
-          testMode:(g.id==='stripe'||g.id==='paystack') ? ready.paymentModes[g.id].testMode : false,
+          modeLabel:g.id==='paystack' ? ready.paymentModes[g.id].label : null,
+          testMode:g.id==='paystack' ? ready.paymentModes[g.id].testMode : false,
           requiredEnv:g.requiredEnv,
           note:configured?'Configured (presence checked only — provider not contacted)'
             :'Not configured — '+g.fallback };
       });
       const checkoutDryRun={
-        stripe:payments.previewCheckout({provider:'stripe',amountMinor,currency:'USD',
-          email:'test@example.com',productName:'GENESIS configuration test',
-          connectedAccountId:'dry-run',successUrl:baseUrl(req)+'/app',cancelUrl:baseUrl(req)+'/app'}),
         paystack:payments.previewCheckout({provider:'paystack',amountMinor,currency:'NGN',
           email:'test@example.com',productName:'GENESIS configuration test',
           paystackSubaccount:'dry-run',successUrl:baseUrl(req)+'/app',cancelUrl:baseUrl(req)+'/app'}),
@@ -205,7 +206,7 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,{ok:true,dryRun:true,externalCalls:false,
         note:'Configuration test only: no provider was contacted and no checkout or charge was created. Checkout dry-runs check platform keys/commission only — each seller destination account is set per app.',
         readiness:ready.readiness,checks,checkoutDryRun,
-        payments:ready.payments,paymentModes:ready.paymentModes});
+        payments:ready.payments,paymentModes:ready.paymentModes,paystackBilling:paystackBilling.billingStatus()});
     }
     if(url.pathname==='/api/providers/verify'&&req.method==='POST'){ requireSignedIn(auth);
       const checks=await providers.verifyProviders();
@@ -333,12 +334,11 @@ const server = http.createServer(async (req,res)=>{
       const hit=allApps(s0).find(({app})=>app.shared&&app.slug===String(body.slug||'').toLowerCase());
       const pay=(hit&&hit.app.payments)||{};
       const out=await payments.createCheckout({
-        provider:body.provider||pay.provider||'paystack',
+        provider:'paystack',
         amountMinor:Math.round(Number(body.amountMinor||0)),
         currency:body.currency||pay.currency||'NGN',
         email:body.email||'customer@example.com',
         productName:body.productName||'Order',
-        connectedAccountId:pay.connectedAccountId||body.connectedAccountId,
         paystackSubaccount:pay.paystackSubaccount||body.paystackSubaccount,
         successUrl:`${baseUrl(req)}/a/${body.slug||''}?paid=1`,
         cancelUrl:`${baseUrl(req)}/a/${body.slug||''}?cancelled=1`});
@@ -403,13 +403,67 @@ const server = http.createServer(async (req,res)=>{
       throw new Error('Export format must be json, html or zip');
     }
 
-    if(url.pathname==='/api/billing'&&req.method==='GET'){ return json(res,200,{billing:scale.billingState(library(s0,key)),rails:scale.billingRails()}); }
+    if(url.pathname==='/api/billing'&&req.method==='GET'){ return json(res,200,{billing:scale.billingState(library(s0,key)),rails:scale.billingRails(),paystack:paystackBilling.billingStatus()}); }
     if(url.pathname==='/api/billing/checkout'&&req.method==='POST'){ requireSignedIn(auth);
-      const body=await readBody(req); const rail=scale.billingRails().find(r=>r.id===body.provider)||scale.billingRails()[0];
-      const item=body.packId?scale.CREDIT_PACKS.find(p=>p.id===body.packId):scale.PLANS.find(p=>p.id===body.planId);
-      if(!item) throw new Error('Choose a plan or credit pack');
-      return json(res,200,{ok:true,status:rail.configured?'ready_for_provider_checkout':'setup_required',provider:rail.id,item,
-        note:rail.configured?'Provider key configured. Live checkout creation is gated until Princeflexzy approves test-mode verification.':'Set '+rail.envNames.join(' + ')+' in Railway Variables to enable checkout. No charge was created.'});
+      const body=await readBody(req);
+      if(body.provider&&String(body.provider).toLowerCase()!=='paystack')
+        throw new Error('GENESIS payments are Paystack only');
+      if(body.planId==='free'&&!body.packId)
+        return json(res,200,{ok:true,status:'free_plan',provider:'paystack',note:'Free needs no checkout. Cancel auto-renewal to return to Free at the end of the paid period.'});
+      const state=memory.load(); const lib=library(state,key);
+      const email=String(lib.email||auth.email||'').trim().toLowerCase();
+      try{
+        const out=await paystackBilling.initializeBillingCheckout({
+          state,userKey:key,email,planId:body.planId,packId:body.packId,
+          callbackUrl:`${baseUrl(req)}/app?billing=paystack`});
+        memory.save(state);
+        return json(res,200,{ok:true,...out,billing:scale.billingState(library(state,key))});
+      }catch(e){ memory.save(state); throw e; }
+    }
+    if(url.pathname==='/api/billing/verify'&&req.method==='POST'){ requireSignedIn(auth);
+      const body=await readBody(req);
+      const reference=String(body.reference||body.trxref||'').trim();
+      const state=memory.load(); const g=genesisState(state);
+      const intent=g.billingTransactions[reference];
+      if(intent&&intent.userKey!==key){ const e=new Error('This payment belongs to another GENESIS account'); e.statusCode=403; throw e; }
+      const tx=await paystackBilling.verifyTransaction(reference);
+      if(!intent){
+        const txEmail=String(tx?.customer?.email||'').trim().toLowerCase();
+        const lib0=library(state,key);
+        if(!txEmail||txEmail!==String(lib0.email||auth.email||'').trim().toLowerCase()){
+          const e=new Error('Paystack could not match this payment to your account email'); e.statusCode=403; throw e; }
+      }
+      const outcome=paystackBilling.applySuccessfulTransaction(state,tx,{source:'verify'});
+      memory.save(state);
+      const lib=library(state,key);
+      return json(res,outcome.ok?200:409,{ok:outcome.ok,...outcome,
+        billing:scale.billingState(lib),paystack:paystackBilling.billingStatus(),
+        note:outcome.ok?(outcome.duplicate?'Already confirmed — credits were granted once.':'Payment confirmed by Paystack — plan/credits applied.')
+          :'Paystack has not confirmed a matching successful payment yet. Nothing was granted.'});
+    }
+    if((url.pathname==='/webhooks/paystack'||url.pathname==='/api/billing/webhook')&&req.method==='POST'){
+      const raw=await readRawBody(req);
+      if(!paystackBilling.billingStatus().configured)
+        return json(res,503,{ok:false,error:'Paystack webhook is not configured — set PAYSTACK_SECRET_KEY'});
+      if(!paystackBilling.verifyWebhookSignature(raw,req.headers['x-paystack-signature']))
+        return json(res,401,{ok:false,error:'Paystack webhook signature mismatch'});
+      let payload={}; try{ payload=raw.length?JSON.parse(raw.toString('utf8')):{}; }catch{ return json(res,400,{ok:false,error:'Bad JSON'}); }
+      const state=memory.load();
+      const outcome=paystackBilling.applyWebhookEvent(state,payload);
+      memory.save(state);
+      // Always acknowledge a verified event, including duplicates/ignored
+      // lifecycle events, so Paystack does not retry a handled delivery.
+      return json(res,200,{ok:true,received:true,event:outcome.event||payload.event||null,
+        duplicate:Boolean(outcome.duplicate),ignored:Boolean(outcome.ignored),
+        applied:Boolean(outcome.ok&&!outcome.ignored)});
+    }
+    if(url.pathname==='/api/billing/cancel'&&req.method==='POST'){ requireSignedIn(auth);
+      await readBody(req).catch(()=>({}));
+      const state=memory.load();
+      const out=await paystackBilling.cancelSubscription({state,userKey:key});
+      memory.save(state);
+      return json(res,200,{ok:out.status==='non_renewing',...out,
+        billing:scale.billingState(library(state,key)),paystack:paystackBilling.billingStatus()});
     }
     if(url.pathname==='/api/tools/image'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
       const lib0=library(memory.load(),key); const plan0=scale.planById(scale.ensureBilling(lib0).plan);
@@ -471,9 +525,9 @@ const server = http.createServer(async (req,res)=>{
       const base=baseUrl(req); const store=isDemo?whatsapp.ensureStore({apps:[],activeId:null}):whatsapp.ensureStore(lib0);
       const result=await whatsapp.processInbound(store,{
         text:body.message||body.text||'How can we help?',from:body.from||body.phone,name:body.name,
-        provider:body.provider,amountMinor:body.amountMinor?Math.round(Number(body.amountMinor)):undefined,
+        provider:'paystack',amountMinor:body.amountMinor?Math.round(Number(body.amountMinor)):undefined,
         currency:body.currency,email:body.email,productName:body.productName,
-        connectedAccountId:body.connectedAccountId,paystackSubaccount:body.paystackSubaccount,
+        paystackSubaccount:body.paystackSubaccount,
         createPaymentLink:Boolean(body.createPaymentLink),
         successUrl:base+'/app',cancelUrl:base+'/app'});
       let entry; const state=isDemo?memory.load():memory.update(s=>{ const lib=library(s,key); entry=scale.charge(lib,'whatsappDraft'); lib.whatsapp=store; }); if(isDemo)entry={action:'whatsappDraft',cost:0,demo:true};

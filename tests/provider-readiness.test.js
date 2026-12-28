@@ -12,9 +12,7 @@ const { configStatus, providerSetup, readinessSummary } = require('../src/config
 const FAKE = {
   OPENAI_API_KEY: 'sk-fake-openai-do-not-expose',
   DEEPGRAM_API_KEY: 'dg-fake-do-not-expose',
-  STRIPE_SECRET_KEY: 'sk_test_fake_do_not_expose',
-  STRIPE_CONNECT_CLIENT_ID: 'ca_fake_do_not_expose',
-  PAYSTACK_SECRET_KEY: 'sk_live_fake_do_not_expose',
+  PAYSTACK_SECRET_KEY: 'sk_test_fake_do_not_expose',
   GENESIS_COMMISSION_BPS: '1000',
 };
 
@@ -29,30 +27,26 @@ function assertNoSecrets(serialised) {
 
 test('paymentMode labels test/live/unknown/unconfigured from key prefix only', () => {
   const modes = paymentMode(FAKE);
-  assert.equal(modes.stripe.mode, 'test');
-  assert.equal(modes.stripe.testMode, true);
-  assert.match(modes.stripe.label, /Test mode — no real money/);
-  assert.equal(modes.paystack.mode, 'live');
-  assert.equal(modes.paystack.liveMode, true);
-  assert.match(modes.paystack.label, /Live mode — real money/);
+  assert.equal(modes.stripe, undefined);
+  assert.equal(modes.paystack.mode, 'test');
+  assert.equal(modes.paystack.testMode, true);
+  assert.match(modes.paystack.label, /Test mode — no real money/);
   assert.equal(modes.anyTestMode, true);
-  assert.equal(modes.anyLiveMode, true);
+  assert.equal(modes.anyLiveMode, false);
   assertNoSecrets(JSON.stringify(modes));
-
-  assert.equal(paymentMode({ STRIPE_SECRET_KEY: 'rk_test_x' }).stripe.mode, 'test');
-  assert.equal(paymentMode({ STRIPE_SECRET_KEY: 'something-else' }).stripe.mode, 'unknown');
-  assert.equal(paymentMode({}).stripe.mode, 'unconfigured');
+  assert.equal(paymentMode({ PAYSTACK_SECRET_KEY: 'sk_live_x' }).paystack.mode, 'live');
+  assert.equal(paymentMode({ PAYSTACK_SECRET_KEY: 'something-else' }).paystack.mode, 'unknown');
+  assert.equal(paymentMode({}).paystack.mode, 'unconfigured');
   assert.equal(paymentMode({}).paystack.testMode, false);
-  // paymentStatus contract is unchanged: booleans only.
   const status = paymentStatus(FAKE);
-  assert.equal(status.stripe.configured, true);
-  assert.equal('mode' in status.stripe, false);
+  assert.equal(status.paystack.configured, true);
+  assert.equal('mode' in status.paystack, false);
 });
 
 test('previewCheckout is a safe dry-run: no checkout, missing names, mode label', () => {
   const ready = previewCheckout({
-    provider: 'stripe', amountMinor: 10_000, currency: 'USD',
-    email: 'buyer@example.test', connectedAccountId: 'acct_seller',
+    provider: 'paystack', amountMinor: 10_000, currency: 'NGN',
+    email: 'buyer@example.test', paystackSubaccount: 'ACCT_seller',
     successUrl: 'https://example.test/ok', cancelUrl: 'https://example.test/no',
   }, { env: FAKE });
   assert.equal(ready.status, 'ready');
@@ -64,12 +58,9 @@ test('previewCheckout is a safe dry-run: no checkout, missing names, mode label'
   assert.equal(ready.testMode, true);
   assert.match(ready.label, /Dry run only/);
   assertNoSecrets(JSON.stringify(ready));
-  assert.equal(JSON.stringify(ready).includes('acct_seller'), false);
+  assert.equal(JSON.stringify(ready).includes('ACCT_seller'), false);
 
-  const missing = previewCheckout(
-    { provider: 'paystack', amountMinor: 500_000 },
-    { env: {} },
-  );
+  const missing = previewCheckout({ provider: 'paystack', amountMinor: 500_000 }, { env: {} });
   assert.equal(missing.status, 'setup_required');
   assert.deepEqual(missing.missing, [
     'PAYSTACK_SECRET_KEY', 'GENESIS_COMMISSION_BPS', 'paystackSubaccount', 'email',
@@ -81,7 +72,7 @@ test('previewCheckout is a safe dry-run: no checkout, missing names, mode label'
 test('providerSetup lists env names only; readinessSummary counts honestly', () => {
   const guide = providerSetup();
   assert.deepEqual(guide.map((g) => g.id),
-    ['llm', 'deepgram', 'pinecone', 'box', 'workos', 'stripe', 'paystack']);
+    ['llm', 'deepgram', 'pinecone', 'box', 'workos', 'paystack']);
   for (const entry of guide) {
     assert.ok(entry.requiredEnv.length > 0, entry.id);
     assert.ok(entry.fallback, entry.id);
@@ -93,11 +84,11 @@ test('providerSetup lists env names only; readinessSummary counts honestly', () 
   assert.equal(providerSetup()[0].requiredEnv.includes('MUTATED'), false);
 
   const summary = readinessSummary(configStatus(FAKE), paymentStatus(FAKE));
-  assert.equal(summary.totalCount, 7);
-  assert.deepEqual(summary.configured.sort(), ['deepgram', 'llm', 'paystack', 'stripe']);
+  assert.equal(summary.totalCount, 6);
+  assert.deepEqual(summary.configured.sort(), ['deepgram', 'llm', 'paystack']);
   assert.deepEqual(summary.fallback.sort(), ['box', 'pinecone', 'workos']);
   assert.equal(summary.allConfigured, false);
-  assert.match(summary.label, /4 of 7 providers configured/);
+  assert.match(summary.label, /3 of 6 providers configured/);
   assertNoSecrets(JSON.stringify({ guide: providerSetup(), summary }));
 });
 
@@ -119,17 +110,17 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   const status = await statusRes.json();
   assert.equal(status.providers.llm.configured, true);
   assert.equal(status.providers.workos.configured, false);
-  assert.equal(status.payments.stripe.configured, true);
-  assert.equal(status.paymentModes.stripe.mode, 'test');
-  assert.equal(status.paymentModes.paystack.mode, 'live');
-  assert.equal(status.readiness.configuredCount, 4);
+  assert.equal(status.payments.stripe, undefined);
+  assert.equal(status.payments.paystack.configured, true);
+  assert.equal(status.paymentModes.paystack.mode, 'test');
+  assert.equal(status.readiness.configuredCount, 3);
   assert.ok(status.envNames.includes('PAYSTACK_SECRET_KEY'));
   assert.ok(status.providerSetup.some((g) => g.id === 'paystack'));
   assertNoSecrets(JSON.stringify(status));
 
   const state = await (await fetch(`${base}/api/state`)).json();
-  assert.equal(state.paymentModes.stripe.testMode, true);
-  assert.equal(state.readiness.totalCount, 7);
+  assert.equal(state.paymentModes.paystack.testMode, true);
+  assert.equal(state.readiness.totalCount, 6);
   assertNoSecrets(JSON.stringify(state));
 
   const testRes = await fetch(`${base}/api/providers/test`, {
@@ -142,17 +133,18 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   assert.equal(result.dryRun, true);
   assert.equal(result.externalCalls, false);
   assert.match(result.note, /no provider was contacted/);
-  assert.equal(result.checks.length, 7);
-  const stripeCheck = result.checks.find((c) => c.id === 'stripe');
-  assert.equal(stripeCheck.configured, true);
-  assert.equal(stripeCheck.testMode, true);
+  assert.equal(result.checks.length, 6);
+  const paystackCheck = result.checks.find((c) => c.id === 'paystack');
+  assert.equal(paystackCheck.configured, true);
+  assert.equal(paystackCheck.testMode, true);
   const workosCheck = result.checks.find((c) => c.id === 'workos');
   assert.equal(workosCheck.configured, false);
   assert.match(workosCheck.note, /Not configured/);
-  assert.equal(result.checkoutDryRun.stripe.status, 'ready');
-  assert.equal(result.checkoutDryRun.stripe.commissionMinor, 2_000);
-  assert.equal(result.checkoutDryRun.stripe.checkoutUrl, null);
-  assert.equal(result.checkoutDryRun.paystack.mode, 'live');
+  assert.equal(result.checkoutDryRun.stripe, undefined);
+  assert.equal(result.checkoutDryRun.paystack.status, 'ready');
+  assert.equal(result.checkoutDryRun.paystack.commissionMinor, 2_000);
+  assert.equal(result.checkoutDryRun.paystack.checkoutUrl, null);
+  assert.equal(result.checkoutDryRun.paystack.mode, 'test');
   assertNoSecrets(JSON.stringify(result));
 
   // Workspace + landing carry the panel / honest provider copy.

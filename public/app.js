@@ -360,11 +360,10 @@ const FALLBACK_SETUP=[
  {id:'pinecone',label:'Pinecone memory',purpose:'Finds similar past apps for context',requiredEnv:['PINECONE_API_KEY'],optionalEnv:['PINECONE_INDEX','PINECONE_HOST'],fallback:'Local cross-app memory only'},
  {id:'box',label:'Box archive',purpose:'Archives a copy of each generated app',requiredEnv:['BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID'],optionalEnv:['BOX_FOLDER_ID','BOX_ACCESS_TOKEN'],fallback:'Workspace store only'},
  {id:'workos',label:'WorkOS sign-in',purpose:'SSO and magic-link sign-in, no passwords',requiredEnv:['WORKOS_API_KEY','WORKOS_CLIENT_ID'],optionalEnv:['WORKOS_REDIRECT_URI'],fallback:'Guest workspace — sign-in not verified'},
- {id:'stripe',label:'Stripe Connect',purpose:'Global customer checkout to the seller account',requiredEnv:['STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','GENESIS_COMMISSION_BPS'],optionalEnv:[],fallback:'Checkout shows setup required'},
- {id:'paystack',label:'Paystack',purpose:'Nigeria/Africa checkout to the seller subaccount',requiredEnv:['PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS'],optionalEnv:[],fallback:'Checkout shows setup required'}];
+ {id:'paystack',label:'Paystack',purpose:'GENESIS subscriptions, credits and seller checkout — naira settlement, international cards converted by the customer bank',requiredEnv:['PAYSTACK_SECRET_KEY'],optionalEnv:['PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS'],fallback:'Checkout shows setup required'}];
 function providerShape(id){
   if(!providerState) return null;
-  return (id==='stripe'||id==='paystack')
+  return id==='paystack'
     ? (providerState.payments||{})[id]
     : (providerState.providers||{})[id];
 }
@@ -373,7 +372,7 @@ function paymentModeFor(id){
     || {mode:'unconfigured',testMode:false,label:'Not configured'};
 }
 function modeBadge(id){
-  if(id!=='stripe'&&id!=='paystack') return '';
+  if(id!=='paystack') return '';
   const m=paymentModeFor(id);
   const cls=m.mode==='test'?'is-test':m.mode==='live'?'is-live':m.mode==='unknown'?'is-unknown':'is-off';
   return `<span class="mode-badge ${cls}">${esc(m.label)}</span>`;
@@ -383,7 +382,7 @@ function providerModeLine(id,shape){
   if(id==='llm') return shape.configured
     ? `${esc(shape.provider||'llm')}${shape.model?' · '+esc(shape.model):''} · ${esc(shape.mode||'api')}`
     : 'Deterministic fallback';
-  if(id==='stripe'||id==='paystack') return shape.configured?'Platform keys configured':'Platform keys missing';
+  if(id==='paystack') return shape.configured?'Paystack key configured':'Paystack key missing';
   return shape.configured?`Via ${esc(shape.mode||'api')}`:'Fallback active';
 }
 function renderProviders(){
@@ -421,8 +420,8 @@ function renderProviders(){
       ? 'Secured by WorkOS · SSO & magic link · No password required'
       : 'WorkOS not configured yet · guest workspace · No password required'; }
   const payLine=$('payModeLine');
-  if(payLine){ const st=paymentModeFor('stripe'), ps=paymentModeFor('paystack');
-    payLine.textContent=`Stripe: ${st.label}. Paystack: ${ps.label}.`; }
+  if(payLine){ const ps=paymentModeFor('paystack');
+    payLine.textContent=`Paystack only · ${ps.label}.`; }
 }
 function setProviderState(d){
   if(!d) return;
@@ -455,7 +454,7 @@ async function runProviderTest(){
     $('providersTestResult').innerHTML=`<div class="provider-test">
       <p><b>${esc((d.readiness&&d.readiness.label)||'Configuration test complete')}.</b> ${esc(d.note||'')}</p>
       <ul>${(d.checks||[]).map(c=>`<li class="${c.configured?'ok':'warn'}">${ic(c.configured?'check-circle':'bell','sm')}<span><b>${esc(c.label)}:</b> ${esc(c.note)}${c.modeLabel?' · '+esc(c.modeLabel):''}</span></li>`).join('')}
-      ${dryLine('Stripe',dry.stripe)}${dryLine('Paystack',dry.paystack)}</ul></div>`;
+      ${dryLine('Paystack',dry.paystack)}</ul></div>`;
     $('providersNote').textContent='Test complete — configuration only, nothing was charged or sent.';
   }catch(e){ $('providersNote').textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent='Run configuration test'; }
@@ -618,7 +617,7 @@ const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.t
 ['library','stage','publishPanel','memoryCard','approvalsAnchor','providersPanel'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
-(async()=>{ try{ await loadState(); const want=new URLSearchParams(location.search).get('auth');
+(async()=>{ try{ await loadState(); await verifyBillingReturn(); const want=new URLSearchParams(location.search).get('auth');
   if(!user&&(want==='sign-up'||want==='sign-in')){ openAuth(want); history.replaceState(null,'',location.pathname); }
  }catch(e){ $('status').textContent=e.message; } })();
 /* ---------- Visual site editor + payments ---------- */
@@ -788,45 +787,64 @@ function renderSiteEditor(app){
 }
 function renderPayments(app){
   const pay=app.payments||(app.payments={provider:'paystack',currency:'NGN'});
+  pay.provider='paystack'; pay.currency='NGN';
   $('payGrid').innerHTML=`
-   <div class="pay-card"><h3>Paystack <span class="setup-badge">Nigeria / Africa</span> ${modeBadge('paystack')}</h3>
-    <p class="hint">${providerShape('paystack')&&providerShape('paystack').configured?'Platform Paystack keys are configured.':'Platform Paystack keys are not configured yet — checkout will show setup required until PAYSTACK_SECRET_KEY and GENESIS_COMMISSION_BPS are set in the deployment.'}</p>
-    <p class="hint">Your Paystack subaccount receives the money. GENESIS commission is taken automatically per sale (transaction charge).</p>
+   <div class="pay-card"><h3>Paystack <span class="setup-badge">Paystack only</span> ${modeBadge('paystack')}</h3>
+    <p class="hint">${providerShape('paystack')&&providerShape('paystack').configured?'Platform Paystack key is configured.':'Platform Paystack key is not configured yet — checkout will show setup required until PAYSTACK_SECRET_KEY is set in the deployment.'}</p>
+    <p class="hint">Your Paystack subaccount receives the money in naira. International/dollar cards are converted by the customer bank. GENESIS commission is taken automatically per sale (transaction charge).</p>
     <label>Subaccount code</label><input id="paySub" placeholder="ACCT_xxxxxxxx" value="${esc(pay.paystackSubaccount||'')}">
-    <label>Currency</label><select id="payCur"><option ${pay.currency==='NGN'?'selected':''}>NGN</option><option ${pay.currency==='USD'?'selected':''}>USD</option><option ${pay.currency==='GHS'?'selected':''}>GHS</option><option ${pay.currency==='KES'?'selected':''}>KES</option></select>
-    <button class="primary small" id="savePaystack" style="margin-top:10px">Use Paystack</button></div>
-   <div class="pay-card"><h3>Stripe Connect <span class="setup-badge">Global</span> ${modeBadge('stripe')}</h3>
-    <p class="hint">${providerShape('stripe')&&providerShape('stripe').configured?'Platform Stripe keys are configured.':'Platform Stripe keys are not configured yet — checkout will show setup required until STRIPE_SECRET_KEY, STRIPE_CONNECT_CLIENT_ID and GENESIS_COMMISSION_BPS are set in the deployment.'}</p>
-    <p class="hint">Your connected Stripe account receives the money. GENESIS commission is the application fee on each checkout.</p>
-    <label>Connected account ID</label><input id="payStripe" placeholder="acct_xxxxxxxx" value="${esc(pay.connectedAccountId||'')}">
-    <button class="primary small" id="saveStripe" style="margin-top:10px">Use Stripe</button></div>`;
-  $('savePaystack').onclick=()=>{ pay.provider='paystack'; pay.paystackSubaccount=$('paySub').value.trim(); pay.currency=$('payCur').value;
+    <label>Currency</label><select id="payCur"><option selected>NGN</option></select>
+    <button class="primary small" id="savePaystack" style="margin-top:10px">Use Paystack</button></div>`;
+  $('savePaystack').onclick=()=>{ pay.provider='paystack'; pay.paystackSubaccount=$('paySub').value.trim(); pay.currency='NGN';
     saveSite('Paystack connected').then(()=>$('payNote').textContent='Paystack saved. '+paymentModeFor('paystack').label+'. '+(providerShape('paystack')&&providerShape('paystack').configured?'Checkout routes money to your subaccount.':'Platform key still missing — checkout shows setup required until it is set.')); };
-  $('saveStripe').onclick=()=>{ pay.provider='stripe'; pay.connectedAccountId=$('payStripe').value.trim(); pay.currency='USD';
-    saveSite('Stripe connected').then(()=>$('payNote').textContent='Stripe saved. '+paymentModeFor('stripe').label+'. '+(providerShape('stripe')&&providerShape('stripe').configured?'Checkout routes money to your connected account.':'Platform keys still missing — checkout shows setup required until they are set.')); };
 }
 
 /* ---------- Scale: credits, templates, tools, help ---------- */
 function renderScale(d){
   if(!$('billingBody')||!d.billing)return;
-  const b=d.billing;
+  const b=d.billing; const sub=b.subscription;
   $('creditPill').innerHTML='<i></i>'+esc(b.plan.name)+' · '+b.balance+' credits';
-  $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>$${p.priceUsd}/mo · ₦${p.priceNgn.toLocaleString()}</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button">${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
-   +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · $${p.priceUsd} / ₦${p.priceNgn.toLocaleString()}</button>`).join('')+'</div>'
-   +'<p class="hint">Costs: create '+b.creditCosts.generate+' · business-in-a-box '+b.creditCosts.businessBox+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. Pay with Paystack, Flutterwave or Stripe when keys are configured.</p>'
+  const subLine=sub?`<p class="hint"><b>Paystack subscription:</b> ${esc(sub.status||'active')}${sub.nextPaymentDate?' · next payment '+esc(String(sub.nextPaymentDate).slice(0,10)):''}${sub.status==='active'||sub.status==='past_due'?' <button class="ghost small" id="cancelSub" type="button">Cancel auto-renewal</button>':''}</p>`:'';
+  $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>₦${p.priceNgn.toLocaleString()}/mo · $${p.priceUsd} guide</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
+   +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ₦${p.priceNgn.toLocaleString()} / $${p.priceUsd} guide</button>`).join('')+'</div>'
+   +subLine
+   +'<p class="hint">Costs: create '+b.creditCosts.generate+' · business-in-a-box '+b.creditCosts.businessBox+' · image '+b.creditCosts.image+' · logo '+b.creditCosts.logo+' · screenshot '+b.creditCosts.screenshot+' · memo '+b.creditCosts.memo+' · WhatsApp draft '+b.creditCosts.whatsappDraft+' credits. Paystack only — checkout is in naira; international/dollar cards are converted by your bank and GENESIS settles in naira. Credits are granted only after Paystack confirms payment.</p>'
    +(b.ledger.length?'<div class="ledger">'+b.ledger.slice(0,5).map(l=>`<span>${esc(l.action)} ${l.credits>0?'+':''}${l.credits}</span>`).join('')+'</div>':'');
   document.querySelectorAll('[data-plan]').forEach(btn=>btn.onclick=()=>billingCheckout({planId:btn.dataset.plan}));
   document.querySelectorAll('[data-pack]').forEach(btn=>btn.onclick=()=>billingCheckout({packId:btn.dataset.pack}));
+  const cancel=$('cancelSub'); if(cancel)cancel.onclick=cancelSubscription;
   $('templateGrid').innerHTML=(d.templates||[]).map(t=>`<button class="template-card" data-template="${esc(t.id)}" type="button"><small>${esc(t.category)} · ${t.cost} credits</small><b>${esc(t.name)}</b><span>${esc(t.prompt)}</span></button>`).join('');
   document.querySelectorAll('[data-template]').forEach(btn=>btn.onclick=()=>{const t=(window.__scale.templates||[]).find(x=>x.id===btn.dataset.template);if(t){$('prompt').value=t.prompt;$('composer').scrollIntoView({behavior:'smooth'});$('prompt').focus();}});
   $('helpGrid').innerHTML=(d.help||[]).map(h=>`<article class="help-card"><b>${h.step}. ${esc(h.title)}</b><p>${esc(h.body)}</p></article>`).join('');
   if(d.whatsapp)$('whatsappLine').textContent=d.whatsapp.concept+' Status: '+(d.whatsapp.configured?'configured':'setup required ('+d.whatsapp.envNames.join(', ')+')');
 }
+
 async function billingCheckout(body){
-  try{const d=await api('/api/billing/checkout',{provider:'flutterwave',...body});
-    $('scaleNote').textContent=d.status==='setup_required'?d.note:'Checkout ready — live payment opens after test-mode approval. No charge created.';
+  try{ $('scaleNote').textContent='Opening secure Paystack checkout…';
+    const d=await api('/api/billing/checkout',{provider:'paystack',...body});
+    if(d.checkoutUrl){ $('scaleNote').textContent=(d.testMode?'Paystack test checkout — no real money moves. ':'')+'Redirecting to Paystack…'; location.href=d.checkoutUrl; return; }
+    $('scaleNote').textContent=d.note||'Paystack checkout is not ready yet. No charge was created.';
+    if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
   }catch(e){$('scaleNote').textContent=e.message;}
 }
+async function cancelSubscription(){
+  try{ const d=await api('/api/billing/cancel',{});
+    $('scaleNote').textContent=d.note||'Auto-renewal cancelled.';
+    if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
+  }catch(e){$('scaleNote').textContent=e.message;}
+}
+async function verifyBillingReturn(){
+  const q=new URLSearchParams(location.search);
+  const reference=q.get('reference')||q.get('trxref');
+  if(!reference||!user)return;
+  try{ $('scaleNote').textContent='Confirming your Paystack payment…';
+    const d=await api('/api/billing/verify',{reference});
+    if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
+    $('scaleNote').textContent=d.note||'Payment confirmed.';
+  }catch(e){ $('scaleNote').textContent=e.message; }
+  history.replaceState(null,'',location.pathname);
+}
+
 async function toolCall(path,body,outId,render){
   try{const d=await api(path,body); if(d.billing&&window.__scale){window.__scale.billing=d.billing;renderScale(window.__scale);}
     $(outId).innerHTML=render(d); $('scaleNote').textContent='Done · '+(d.charge?Math.abs(d.charge.credits)+' credits used':'');
@@ -850,7 +868,7 @@ const LOCKED_PANELS=[
  ['publishPanel','Publish, domain & export',
   'Your demo app stays private. Sign in to publish a public link, connect your own domain and export JSON, HTML or ZIP.'],
  ['paymentsPanel','Get paid by your customers',
-  'Connect Paystack, Flutterwave or Stripe so customer money lands in your account, commission taken automatically. Sign in to connect.'],
+  'Connect Paystack so customer money lands in your account, commission taken automatically. Sign in to connect.'],
  ['siteEditor','Visual site editor',
   'Change words, colours, images, pages and products with no code. Sign in to edit and save your site.'],
  ['memoryCard','What GENESIS knows',

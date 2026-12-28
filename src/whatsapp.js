@@ -11,7 +11,7 @@
  * send returns a labelled `setup_required` result instead of pretending.
  *
  * Payment links go through the existing payments architecture
- * (src/payments.js createCheckout): with no Stripe/Paystack keys (or no
+ * (src/payments.js createCheckout): with no Paystack key (or no
  * seller destination / amount / email) that returns `setup_required` and
  * no link is invented.
  *
@@ -361,14 +361,13 @@ function rejectDraft(store, id, actor, deps = {}) {
  */
 async function createPaymentLink(input = {}, deps = {}) {
   const env = deps.env ?? process.env;
-  const provider = clean(input.provider) || 'paystack';
+  const provider = 'paystack'; // GENESIS payments are Paystack only
   const checkout = await payments.createCheckout({
     provider,
     amountMinor: input.amountMinor,
-    currency: input.currency || (provider === 'paystack' ? 'NGN' : 'USD'),
+    currency: input.currency || 'NGN',
     email: input.email,
     productName: input.productName || 'WhatsApp order',
-    connectedAccountId: input.connectedAccountId,
     paystackSubaccount: input.paystackSubaccount,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
@@ -619,13 +618,12 @@ async function processInbound(store, input = {}, deps = {}) {
     || (classified.intent === 'order' && (input.amountMinor || classified.entities.amountMinor));
   if (wantsPayment || input.createPaymentLink) {
     paymentLink = await createPaymentLink({
-      provider: input.provider,
+      provider: 'paystack',
       amountMinor: input.amountMinor || classified.entities.amountMinor,
       currency: input.currency || classified.entities.currency,
       email: input.email || classified.entities.email,
       productName: input.productName || (classified.intent === 'order' ? 'WhatsApp order' : 'WhatsApp payment'),
-      connectedAccountId: input.connectedAccountId,
-      paystackSubaccount: input.paystackSubaccount,
+        paystackSubaccount: input.paystackSubaccount,
       successUrl: input.successUrl,
       cancelUrl: input.cancelUrl,
     }, deps);

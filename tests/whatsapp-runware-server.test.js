@@ -13,7 +13,7 @@ process.env.STATE_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'genesi
 for (const name of [
   'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_APP_SECRET',
   'RUNWARE_API_KEY', 'RUNWARE_IMAGE_MODEL', 'RUNWARE_VIDEO_MODEL',
-  'PAYSTACK_SECRET_KEY', 'STRIPE_SECRET_KEY',
+  'PAYSTACK_SECRET_KEY',
 ]) delete process.env[name];
 process.env.WHATSAPP_VERIFY_TOKEN = 'test_verify_token';
 process.env.WHATSAPP_OWNER_EMAIL='owner@example.com';

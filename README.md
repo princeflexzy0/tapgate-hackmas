@@ -85,7 +85,7 @@ deterministic fallback. `GET /api/config/status` shows configured booleans,
 payment test/live mode labels (from key prefix only), the env-name setup
 guide and a readiness summary — never values. The workspace **Providers**
 panel renders the same data, and `POST /api/providers/test` runs a safe
-configuration test: presence checks plus Stripe/Paystack checkout dry-runs
+configuration test: presence checks plus a Paystack checkout dry-run
 (`previewCheckout`) with no provider contact and no charge created.
 - LLM: `OPENAI_API_KEY` | `GEMINI_API_KEY`/`GOOGLE_API_KEY` | `ANTHROPIC_API_KEY`,
   `GENESIS_LLM_PROVIDER`, `GENESIS_LLM_MODEL`
@@ -108,14 +108,35 @@ Hack-mas deadline: 09:00 WAT 2 Jan 2027 (submit by 31 Dec).
 - Voice: live interim+final transcript in the composer; audio is recorded and
   sent to `POST /api/voice/transcribe` (Deepgram when `DEEPGRAM_API_KEY` is
   set, labelled browser fallback otherwise).
-- Payments: sellers connect Paystack subaccount (NGN/Africa) or Stripe Connect
-  account (global) in the workspace; `POST /api/checkout` creates checkout with
-  GENESIS commission (`GENESIS_COMMISSION_BPS`) taken automatically —
-  Paystack `transaction_charge` / Stripe application fee. Platform keys
-  (`PAYSTACK_SECRET_KEY`, `STRIPE_SECRET_KEY`) are set by the operator in the
-  deployment secret store; until then checkout returns labelled
-  `setup_required`. Customer money goes to the seller, never GENESIS custody.
-  Test/live mode is labelled everywhere payments appear (workspace panel,
-  payment cards, checkout responses): `sk_test_` = “Test mode — no real
-  money moves”, `sk_live_` = live; unrecognised prefixes are labelled
-  unknown rather than guessed.
+- Payments are **Paystack only**:
+  - GENESIS subscriptions (Personal ₦15,000 / Pro ₦30,000 / Team ₦99,000
+    monthly) and credit packs (₦5,000 / ₦15,000 / ₦49,000) use hosted
+    Paystack checkout (`POST /api/billing/checkout`, signed-in only).
+    Amounts come from the server catalog, never the browser. Checkout is
+    charged in **NGN**: an international/dollar card is converted by the
+    customer bank and settlement lands in naira — no USD checkout or
+    domiciliary account is needed.
+  - Monthly plans are found or created on the Paystack account on first
+    checkout (exact name/amount/interval), cached per test/live mode;
+    `PAYSTACK_PLAN_PERSONAL/PRO/TEAM` can pin existing plan codes.
+  - Value is granted only after Paystack confirms success via the signed
+    webhook (`POST /webhooks/paystack`, HMAC-SHA512 over the raw body) or
+    server-side verify (`POST /api/billing/verify`), with reference,
+    amount, currency and customer email matched to the server intent.
+    Fulfillment is idempotent by reference, so webhook + callback +
+    retries grant credits exactly once. Renewals grant monthly credits;
+    `invoice.payment_failed` marks past-due, `subscription.not_renew`
+    keeps access to period end, `subscription.disable` drops to Free
+    (purchased pack balance is kept). `POST /api/billing/cancel` cancels
+    auto-renewal.
+  - Seller checkout: sellers connect a Paystack subaccount; `POST
+    /api/checkout` creates a split checkout with GENESIS commission
+    (`GENESIS_COMMISSION_BPS`) as the Paystack `transaction_charge`.
+    Customer money goes to the seller, never GENESIS custody.
+  - Operator setup: set `PAYSTACK_SECRET_KEY` to the **test** key
+    (`sk_test_…`) first and point the Paystack dashboard webhook
+    (Settings → API Keys & Webhooks) at
+    `https://tapgate-hackmas-production.up.railway.app/webhooks/paystack`.
+    Test/live mode is labelled everywhere payments appear; until the key
+    is set, checkout returns labelled `setup_required` and no charge or
+    credit grant can happen.

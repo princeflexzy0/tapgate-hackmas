@@ -35,58 +35,34 @@ function assertBooleansOnly(value) {
   assert.equal(typeof value, 'boolean');
 }
 
-const stripeEnv = {
-  STRIPE_SECRET_KEY: 'sk_test_do_not_expose',
-  STRIPE_CONNECT_CLIENT_ID: 'ca_do_not_expose',
-  GENESIS_COMMISSION_BPS: '1000',
-};
-
 const paystackEnv = {
   PAYSTACK_SECRET_KEY: 'sk_paystack_do_not_expose',
   GENESIS_COMMISSION_BPS: '750',
 };
 
 test('paymentStatus reports booleans only, without secret or commission values', () => {
-  const status = paymentStatus({ ...stripeEnv, ...paystackEnv });
+  const status = paymentStatus(paystackEnv);
   assertBooleansOnly(status);
   assert.equal(status.configured, true);
-  assert.deepEqual(status.stripe, {
-    configured: true,
-    secretKeyConfigured: true,
-    connectClientIdConfigured: true,
-    commissionConfigured: true,
-  });
+  assert.equal(status.stripe, undefined);
   assert.deepEqual(status.paystack, {
     configured: true,
     secretKeyConfigured: true,
     commissionConfigured: true,
+    marketplaceConfigured: true,
   });
-
   const serialised = JSON.stringify(status);
-  for (const secret of [
-    stripeEnv.STRIPE_SECRET_KEY,
-    stripeEnv.STRIPE_CONNECT_CLIENT_ID,
-    paystackEnv.PAYSTACK_SECRET_KEY,
-    '1000',
-    '750',
-  ]) {
-    assert.equal(serialised.includes(secret), false);
-  }
+  assert.equal(serialised.includes(paystackEnv.PAYSTACK_SECRET_KEY), false);
+  assert.equal(serialised.includes('750'), false);
 
-  // Partial / invalid configuration is reported per requirement.
-  const partial = paymentStatus({
-    STRIPE_SECRET_KEY: 'sk_test_partial',
-    GENESIS_COMMISSION_BPS: 'not-a-number',
-  });
-  assert.equal(partial.configured, false);
-  assert.equal(partial.stripe.secretKeyConfigured, true);
-  assert.equal(partial.stripe.connectClientIdConfigured, false);
-  assert.equal(partial.stripe.commissionConfigured, false);
-  assert.equal(partial.paystack.secretKeyConfigured, false);
+  // GENESIS billing needs only the secret; seller split also needs commission.
+  const partial = paymentStatus({ PAYSTACK_SECRET_KEY: 'sk_test_partial', GENESIS_COMMISSION_BPS: 'not-a-number' });
+  assert.equal(partial.configured, true);
+  assert.equal(partial.paystack.commissionConfigured, false);
+  assert.equal(partial.paystack.marketplaceConfigured, false);
   assertBooleansOnly(partial);
-
-  assert.equal(paymentStatus({ GENESIS_COMMISSION_BPS: '0' }).stripe.commissionConfigured, true);
-  assert.equal(paymentStatus({ GENESIS_COMMISSION_BPS: '10001' }).stripe.commissionConfigured, false);
+  assert.equal(paymentStatus({ GENESIS_COMMISSION_BPS: '0' }).paystack.commissionConfigured, true);
+  assert.equal(paymentStatus({ GENESIS_COMMISSION_BPS: '10001' }).paystack.commissionConfigured, false);
   assert.equal(paymentStatus({}).configured, false);
 });
 
@@ -106,90 +82,30 @@ test('calculateCommission rounds half-up in minor units and validates inputs', (
   assert.throws(() => calculateCommission(10_000, 12.5), TypeError);
 });
 
-test('createCheckout returns labelled setup_required without calling the provider when config is missing', async () => {
+test('createCheckout returns labelled setup_required without calling Paystack when config is missing', async () => {
   const { calls, fetchImpl } = captureFetch(async () => fakeResponse({}));
-
-  const stripe = await createCheckout({
-    provider: 'stripe',
-    amountMinor: 5_000,
-    currency: 'USD',
-    email: 'buyer@example.test',
-    productName: 'Client Pipeline template',
-    successUrl: 'https://example.test/success',
-    cancelUrl: 'https://example.test/cancel',
-  }, { env: { STRIPE_SECRET_KEY: stripeEnv.STRIPE_SECRET_KEY }, fetchImpl });
-
-  assert.equal(stripe.status, 'setup_required');
-  assert.equal(stripe.setupRequired, true);
-  assert.match(stripe.label, /^Setup required:/);
-  assert.deepEqual(stripe.missing, [
-    'STRIPE_CONNECT_CLIENT_ID',
-    'GENESIS_COMMISSION_BPS',
-    'connectedAccountId',
-  ]);
-  assert.equal(stripe.checkoutUrl, null);
-  assert.equal(JSON.stringify(stripe).includes(stripeEnv.STRIPE_SECRET_KEY), false);
-
   const paystack = await createCheckout({
     provider: 'paystack',
     amountMinor: 500_000,
     currency: 'NGN',
     productName: 'Client Pipeline template',
   }, { env: {}, fetchImpl });
-
   assert.equal(paystack.status, 'setup_required');
+  assert.equal(paystack.setupRequired, true);
+  assert.match(paystack.label, /^Setup required:/);
   assert.deepEqual(paystack.missing, [
     'PAYSTACK_SECRET_KEY',
     'GENESIS_COMMISSION_BPS',
     'paystackSubaccount',
     'email',
   ]);
+  assert.equal(paystack.checkoutUrl, null);
   assert.equal(calls.length, 0);
-});
-
-test('createCheckout creates a Stripe Connect destination-charge Checkout session', async () => {
-  const { calls, fetchImpl } = captureFetch(async () => fakeResponse({
-    id: 'cs_test_123',
-    url: 'https://checkout.stripe.com/c/pay/cs_test_123',
-  }));
-
-  const result = await createCheckout({
-    provider: 'stripe',
-    amountMinor: 12_345,
-    currency: 'USD',
-    email: 'buyer@example.test',
-    productName: 'Client Pipeline template',
-    connectedAccountId: 'acct_seller_123',
-    successUrl: 'https://example.test/success',
-    cancelUrl: 'https://example.test/cancel',
-  }, { env: stripeEnv, fetchImpl });
-
-  assert.equal(result.status, 'created');
-  assert.equal(result.provider, 'stripe');
-  assert.equal(result.sessionId, 'cs_test_123');
-  assert.equal(result.checkoutUrl, 'https://checkout.stripe.com/c/pay/cs_test_123');
-  assert.equal(result.commissionMinor, 1_235); // 10% of 12345, half-up
-  assert.equal(result.applicationFeeAmount, 1_235);
-  assert.equal(JSON.stringify(result).includes(stripeEnv.STRIPE_SECRET_KEY), false);
-  assert.equal(JSON.stringify(result).includes(stripeEnv.STRIPE_CONNECT_CLIENT_ID), false);
-
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://api.stripe.com/v1/checkout/sessions');
-  assert.equal(calls[0].init.method, 'POST');
-  assert.equal(calls[0].init.headers.Authorization, `Bearer ${stripeEnv.STRIPE_SECRET_KEY}`);
-  assert.equal(calls[0].init.headers['Content-Type'], 'application/x-www-form-urlencoded');
-
-  const form = new URLSearchParams(calls[0].init.body);
-  assert.equal(form.get('mode'), 'payment');
-  assert.equal(form.get('success_url'), 'https://example.test/success');
-  assert.equal(form.get('cancel_url'), 'https://example.test/cancel');
-  assert.equal(form.get('customer_email'), 'buyer@example.test');
-  assert.equal(form.get('line_items[0][quantity]'), '1');
-  assert.equal(form.get('line_items[0][price_data][currency]'), 'usd');
-  assert.equal(form.get('line_items[0][price_data][unit_amount]'), '12345');
-  assert.equal(form.get('line_items[0][price_data][product_data][name]'), 'Client Pipeline template');
-  assert.equal(form.get('payment_intent_data[application_fee_amount]'), '1235');
-  assert.equal(form.get('payment_intent_data[transfer_data][destination]'), 'acct_seller_123');
+  await assert.rejects(
+    createCheckout({ provider: 'stripe', amountMinor: 100 }, { env: paystackEnv, fetchImpl }),
+    /Paystack only/,
+  );
+  assert.equal(calls.length, 0);
 });
 
 test('createCheckout initializes a Paystack split transaction', async () => {
@@ -242,25 +158,6 @@ test('createCheckout initializes a Paystack split transaction', async () => {
 });
 
 test('createCheckout provider errors and invalid input never expose keys', async () => {
-  const stripeFailure = captureFetch(async () => fakeResponse({
-    error: { message: `bad key ${stripeEnv.STRIPE_SECRET_KEY}` },
-  }, 401));
-  await assert.rejects(
-    createCheckout({
-      provider: 'stripe',
-      amountMinor: 1_000,
-      currency: 'USD',
-      connectedAccountId: 'acct_seller_123',
-      successUrl: 'https://example.test/success',
-      cancelUrl: 'https://example.test/cancel',
-    }, { env: stripeEnv, fetchImpl: stripeFailure.fetchImpl }),
-    (error) => {
-      assert.match(error.message, /stripe checkout failed \(HTTP 401\)/);
-      assert.equal(error.message.includes(stripeEnv.STRIPE_SECRET_KEY), false);
-      return true;
-    },
-  );
-
   const paystackFailure = captureFetch(async () => fakeResponse({
     status: false,
     message: `bad key ${paystackEnv.PAYSTACK_SECRET_KEY}`,
@@ -279,13 +176,12 @@ test('createCheckout provider errors and invalid input never expose keys', async
       return true;
     },
   );
-
   await assert.rejects(
     createCheckout({ provider: 'unknown', amountMinor: 100 }, { env: {}, fetchImpl: async () => fakeResponse({}) }),
-    TypeError,
+    /Paystack only/,
   );
   await assert.rejects(
-    createCheckout({ provider: 'stripe', amountMinor: 0 }, { env: stripeEnv, fetchImpl: async () => fakeResponse({}) }),
+    createCheckout({ provider: 'paystack', amountMinor: 0 }, { env: paystackEnv, fetchImpl: async () => fakeResponse({}) }),
     RangeError,
   );
   await assert.rejects(

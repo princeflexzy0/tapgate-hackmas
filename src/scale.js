@@ -19,28 +19,40 @@ const TEMPLATES=[
  ['restaurant','Restaurant','Business','A restaurant website with menu, prices, reservations and contact'],
  ['portfolio','Portfolio','Creator','A portfolio website for my work with projects, pricing and contact'],
  ['course','Course / school','Creator','A course website with lessons, pricing, login and student progress'],
- ['business-box','Business-in-a-Box','Business','A complete business-in-a-box for my business: multi-page website with shop and pricing, WhatsApp customer agent, Paystack or Flutterwave payments, and a client CRM with follow-up reminders'],
+ ['business-box','Business-in-a-Box','Business','A complete business-in-a-box for my business: multi-page website with shop and pricing, WhatsApp customer agent, Paystack payments, and a client CRM with follow-up reminders'],
  ['invoice-crm','Invoices + CRM','Business','A client CRM with invoices, payment status, next steps and weekly follow-up reminders'],
  ['project','Project tracker','Projects','A project tracker with tasks, deadlines, owners and status stages'],
  ['study','Study planner','Projects','A study planner with subjects, revision tasks and exam countdown'],
  ['whatsapp-shop','WhatsApp shop agent','WhatsApp','A WhatsApp shop assistant that answers product questions and drafts orders for my approval'],
  ['family','Family hub','Personal','A family planner for chores, shopping, birthdays and reminders'],
 ].map(([id,name,category,prompt])=>({id,name,category,prompt,cost:id==='business-box'?CREDIT_COSTS.businessBox:CREDIT_COSTS.generate}));
-const BUSINESS_BOX={name:'Business-in-a-Box',costCredits:25,includes:['Multi-page website / store','WhatsApp customer agent (approval-gated)','Paystack / Flutterwave / Stripe payments','Client CRM + follow-up reminders','Logo, public link, custom domain, export'],tagline:'One prompt. Your whole business online.'};
+const BUSINESS_BOX={name:'Business-in-a-Box',costCredits:25,includes:['Multi-page website / store','WhatsApp customer agent (approval-gated)','Paystack payments (international cards converted by the customer bank)','Client CRM + follow-up reminders','Logo, public link, custom domain, export'],tagline:'One prompt. Your whole business online.'};
 const HELP=[
  {step:1,title:'Say what you need',body:'Tap Speak or type one sentence. Example: “A store for my fashion brand with prices and my phone number.”'},
  {step:2,title:'Watch it build',body:'GENESIS creates the app or website, its pages, logo, records and memory in seconds.'},
  {step:3,title:'Edit without code',body:'Change words, colours, images, logo, pages and products in the visual editor, or just tell GENESIS what to change.'},
  {step:4,title:'Use credits for power tools',body:'Images, logos, screenshot recreation and WhatsApp drafts use credits. Your balance and every charge are shown before you spend.'},
- {step:5,title:'Publish and get paid',body:'Publish a public link, connect your own domain, and connect Paystack or Flutterwave so customer money reaches your account.'},
+ {step:5,title:'Publish and get paid',body:'Publish a public link, connect your own domain, and connect Paystack so customer money reaches your account.'},
  {step:6,title:'Approve before anything leaves',body:'Messages, sharing and external actions stay locked until you tap approve. Export your code and data any time.'}];
 const DOMAIN_CANDIDATES=['genesisfactory.app','getgenesis.app','genesisbuild.app','trygenesis.app','genesissoftware.app','buildwithgenesis.com','genesisliving.app','mygenesis.app'];
 function planById(id){return PLANS.find(p=>p.id===id)||PLANS[0];}
 function ensureBilling(lib){
-  if(!lib.billing) lib.billing={plan:'free',balance:PLANS[0].monthlyCredits,ledger:[{action:'welcome',credits:PLANS[0].monthlyCredits,at:new Date().toISOString(),note:'Free monthly credits'}],period:new Date().toISOString().slice(0,7)};
-  return lib.billing;
+  const period=new Date().toISOString().slice(0,7);
+  if(!lib.billing) lib.billing={plan:'free',balance:PLANS[0].monthlyCredits,ledger:[{action:'welcome',credits:PLANS[0].monthlyCredits,at:new Date().toISOString(),note:'Free monthly credits'}],period};
+  const b=lib.billing;
+  if(!Array.isArray(b.ledger)) b.ledger=[];
+  // Free monthly credits refresh each calendar month. Paid monthly credits
+  // are granted by the Paystack charge itself (initial + renewals), so a
+  // paid balance is never reset here — purchased packs survive too.
+  if(b.plan==='free'&&b.period!==period){
+    b.balance=PLANS[0].monthlyCredits;b.period=period;
+    b.ledger=[...b.ledger,{action:'free_monthly_credits',credits:PLANS[0].monthlyCredits,balance:b.balance,at:new Date().toISOString(),note:'Free monthly credits refreshed'}].slice(-100);
+  }
+  return b;
 }
-function billingState(lib){const b=ensureBilling(lib);return{plan:planById(b.plan),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS,creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS,period:b.period};}
+function billingState(lib){const b=ensureBilling(lib);const sub=b.subscription?{provider:'paystack',planId:b.subscription.planId||b.plan,status:b.subscription.status||null,subscriptionCode:b.subscription.subscriptionCode||null,nextPaymentDate:b.subscription.nextPaymentDate||null,lastPaidAt:b.subscription.lastPaidAt||null}:null;
+  return{provider:'paystack',currency:'NGN',plan:planById(b.plan),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS,creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS,period:b.period,subscription:sub,
+    note:'Paystack only. Checkout is in naira; international/dollar cards are converted by the customer bank and settlement lands in naira.'};}
 function charge(lib,action){
   const b=ensureBilling(lib),plan=planById(b.plan),cost=CREDIT_COSTS[action]??0;
   const feature={image:'image',logo:'logo',screenshot:'screenshot',memo:'memo',whatsappDraft:'whatsapp'}[action];
@@ -91,9 +103,7 @@ function agensiPackage(baseUrl=''){
 }
 function billingRails(){
   return[
-   {id:'paystack',label:'Paystack',regions:'Nigeria / Africa + international cards where enabled',envNames:['PAYSTACK_SECRET_KEY','GENESIS_COMMISSION_BPS'],configured:Boolean(process.env.PAYSTACK_SECRET_KEY)},
-   {id:'flutterwave',label:'Flutterwave',regions:'Africa + global cards, bank transfer, mobile money',envNames:['FLUTTERWAVE_SECRET_KEY','FLUTTERWAVE_PUBLIC_KEY','GENESIS_COMMISSION_BPS'],configured:Boolean(process.env.FLUTTERWAVE_SECRET_KEY)},
-   {id:'stripe',label:'Stripe Connect',regions:'US / Europe / supported countries',envNames:['STRIPE_SECRET_KEY','STRIPE_CONNECT_CLIENT_ID','GENESIS_COMMISSION_BPS'],configured:Boolean(process.env.STRIPE_SECRET_KEY)}];
+   {id:'paystack',label:'Paystack',regions:'Nigeria settlement in naira; international cards converted by the customer bank',envNames:['PAYSTACK_SECRET_KEY'],optionalEnvNames:['PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS'],configured:Boolean(process.env.PAYSTACK_SECRET_KEY)}];
 }
 async function checkDomains(fetchImpl=global.fetch){
   const out=[];
