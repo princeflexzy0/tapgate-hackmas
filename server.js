@@ -163,7 +163,10 @@ function allApps(s){
 function decorate(req, app){
   if(!app) return app;
   const slug = app.slug || publish.slugify(app.title);
-  return { ...app, slug, publicUrl:`${baseUrl(req)}/a/${slug}`, visibility: app.shared ? 'public' : 'private' };
+  const { preview, ...safe } = app;
+  const previewActive = Boolean(preview && preview.tokenHash && !preview.revokedAt && preview.expiresAt > Date.now());
+  return { ...safe, slug, publicUrl:`${baseUrl(req)}/a/${slug}`, visibility: app.shared ? 'public' : 'private',
+    previewActive, previewExpiresAt: previewActive ? new Date(preview.expiresAt).toISOString() : null };
 }
 function decorateAll(req, apps){ return (apps||[]).map(a=>decorate(req,a)); }
 function providerReadiness(){
@@ -428,8 +431,9 @@ const server = http.createServer(async (req,res)=>{
     if(url.pathname==='/api/checkout'&&req.method==='POST'){
       const body=await readBody(req);
       const hit=allApps(s0).find(({app})=>app.shared&&app.slug===String(body.slug||'').toLowerCase());
+      if(body.preview||!hit){ const e=new Error('Preview only — publish with Starter to take payments. Checkout is switched off in preview.'); e.statusCode=402; throw e; }
       const pay=(hit&&hit.app.payments)||{};
-      if(hit) scale.requirePlan(library(s0,hit.owner),'bank','Seller checkout');
+      scale.requirePlan(library(s0,hit.owner),'bank','Seller checkout');
       const out=await payments.createCheckout({
         provider:'paystack',
         amountMinor:Math.round(Number(body.amountMinor||0)),
@@ -502,6 +506,26 @@ const server = http.createServer(async (req,res)=>{
         bankName:app.payments.bankName,accountLast4:app.payments.accountLast4,
         commissionPercent:plan.commissionPercent,
         note:'Bank connected. Customer money lands in your account; GENESIS keeps '+plan.commissionPercent+'% per sale on your '+plan.name+' plan, you keep the rest.'})); }
+    /* Free preview (2026-12-29): owner creates a shareable read-only
+       preview link (7 days, revocable, token hashed at rest). Preview
+       shows the full site with a watermark banner; checkout/forms are
+       off in the render AND /api/checkout refuses unpublished slugs. */
+    if(url.pathname==='/api/genesis/preview'&&req.method==='POST'){ requireSignedIn(auth);
+      const body=await readBody(req); const action=body.action==='revoke'?'revoke':'create';
+      let app, previewUrl=null, expiresAt=null;
+      const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId); app=lib.apps[i];
+        if(action==='revoke'){ if(app.preview) app.preview={...app.preview,revokedAt:Date.now()}; }
+        else { const token=crypto.randomBytes(24).toString('hex');
+          expiresAt=Date.now()+7*24*60*60*1000;
+          app.preview={tokenHash:hashToken(token),createdAt:Date.now(),expiresAt,revokedAt:null};
+          previewUrl=`${baseUrl(req)}/preview/${token}`; }
+        app.history=[...(app.history||[]),{v:app.version,change:action==='revoke'?'Preview link revoked':'Preview link created (7 days, read-only)',at:new Date().toISOString()}];
+        lib.apps[i]=app; });
+      return json(res,200,appResponse(req,state,key,app,{previewUrl,
+        previewExpiresAt:expiresAt?new Date(expiresAt).toISOString():null,
+        note:action==='revoke'?'Preview link revoked — anyone with the old link can no longer open it.'
+          :'Preview link ready. Anyone with it can look, but cannot buy or send messages. It expires in 7 days and you can revoke it any time. Publish with Starter to go live.'}));
+    }
     if(url.pathname==='/api/genesis/publish'&&req.method==='POST'){ requireSignedIn(auth);
       const body=await readBody(req); let app;
       const want=body.publish!==false;
@@ -738,6 +762,17 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req); 
       const state=memory.update(s=>{ const lib=library(s,key); findOwned(lib,body.appId); lib.activeId=body.appId; });
       return json(res,200,publicState(req,state,key,auth));
+    }
+    const previewMatch=url.pathname.match(/^\/preview\/([a-f0-9]{48})(?:\/([a-z0-9-]+))?\/?$/i);
+    if(previewMatch&&req.method==='GET'){
+      const tokenHash=hashToken(previewMatch[1]);
+      const hit=allApps(s0).find(({app})=>app.preview&&app.preview.tokenHash===tokenHash&&!app.preview.revokedAt&&app.preview.expiresAt>Date.now());
+      if(!hit)
+        return html(res,404,'<!doctype html><title>Preview expired — GENESIS</title><body style="font-family:system-ui;padding:48px;text-align:center"><h1>This preview link has expired</h1><p>Ask the owner for a fresh preview link, or publish with Starter to go live.</p><p><a href="/">GENESIS</a></p></body>');
+      const root=`${baseUrl(req)}/preview/${previewMatch[1]}`;
+      return html(res,200,hit.app.site
+        ? site.renderSiteHtml(hit.app,previewMatch[2]||'home',baseUrl(req),{preview:true,root})
+        : publish.renderPublicHtml(hit.app,baseUrl(req),{preview:true}));
     }
     const pubMatch=url.pathname.match(/^\/a\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/i);
     if(pubMatch&&req.method==='GET'){

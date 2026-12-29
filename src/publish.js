@@ -169,7 +169,8 @@ function publicUrl(app, baseUrl) {
 }
 
 /** Beautiful, fully standalone (no external assets) read-only public page. */
-function renderPublicHtml(app, baseUrl) {
+function renderPublicHtml(app, baseUrl, opts = {}) {
+  const preview = Boolean(opts && opts.preview);
   const pub = publicApp(app);
   const url = publicUrl(pub, baseUrl);
   const fields = pub.fields.length ? pub.fields
@@ -246,11 +247,12 @@ function renderPublicHtml(app, baseUrl) {
 </style>
 </head>
 <body>
+${preview ? `<div role="note" style="position:sticky;top:0;z-index:200;background:#10231c;color:#f5eeda;text-align:center;padding:12px 16px;font:700 15px system-ui">Preview — publish with Starter to go live. This preview cannot take payments or messages.</div>` : ''}
 <header class="hero"><div class="wrap">
   <div class="brand"><i aria-hidden="true">G</i> GENESIS</div>
   <h1>${escapeHtml(pub.title)}</h1>
   <p class="lede">${escapeHtml(description)}</p>
-  <div class="badges">${pub.kindLabel ? `<span class="badge">${escapeHtml(pub.kindLabel)}</span>` : ''}<span class="badge">Read-only public view</span><span class="badge">Version ${pub.version}</span></div>
+  <div class="badges">${pub.kindLabel ? `<span class="badge">${escapeHtml(pub.kindLabel)}</span>` : ''}<span class="badge">${preview ? 'Preview — read only' : 'Read-only public view'}</span><span class="badge">Version ${pub.version}</span></div>
 </div></header>
 <main class="wrap">
   ${metricCards ? `<section class="metrics" aria-label="Key numbers">${metricCards}</section>` : ''}

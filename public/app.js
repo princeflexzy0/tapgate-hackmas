@@ -142,6 +142,7 @@ function renderEditor(app){
 }
 /* ---------- Publish / custom domain / export ---------- */
 let publishBusy=false;
+let lastPreviewUrl='';let lastPreviewAppId=null;
 function isPublic(app){return !!(app&&(app.shared||app.visibility==='public'));}
 function publicUrlFor(app){
   if(!app) return '';
@@ -200,6 +201,17 @@ function renderPublish(app){
   $('publishHint').textContent=pub
     ?'Anyone with this link can open your app. Your editor and records stay private here.'
     :(window.__planLimits&&window.__planLimits.planId==='free'?'Free taste: private watermarked preview only. Starter ($5/mo) unlocks publishing this app.':'Only you can open this app right now. Publishing makes the link above live.');
+  if(lastPreviewAppId&&lastPreviewAppId!==app.id)lastPreviewUrl='';
+  const pUrl=$('previewUrl');
+  if(pUrl){ const activePreview=Boolean(app.previewActive);
+    pUrl.value=lastPreviewUrl||'';
+    pUrl.placeholder=activePreview?'Preview link is active — create a new one to copy/share it':'Create a preview link to share';
+    $('copyPreviewUrl').disabled=!lastPreviewUrl;
+    const po=$('openPreviewUrl'); po.hidden=!lastPreviewUrl; if(lastPreviewUrl)po.href=lastPreviewUrl;
+    $('revokePreview').hidden=!activePreview;
+    $('previewHint').textContent=activePreview
+      ?('Preview is live until '+new Date(app.previewExpiresAt).toLocaleDateString()+'. Anyone with the link can look — checkout and forms are off. Revoke any time.')
+      :'No preview link yet. Creating a new one replaces the old link.'; }
   const toggle=$('publishToggle');
   toggle.disabled=publishBusy;
   toggle.className=(pub?'ghost':'primary')+' publish-toggle';
@@ -272,6 +284,28 @@ $('publishToggle').onclick=()=>{
     app=>isPublic(app)
       ?`Published. Your app is live at ${publicUrlFor(app)}`
       :'Unpublished. The public link is locked again — only you can open this app.');
+};
+async function createPreview(openAfter){
+  if(!active||publishBusy)return;
+  publishBusy=true; renderPublish(active); setPublishNote('Creating your preview link…');
+  try{ const d=await api('/api/genesis/preview',{appId:active.id,action:'create'});
+    lastPreviewUrl=d.previewUrl||''; lastPreviewAppId=active.id; mergePublishResponse(d);
+    setPublishNote(d.note||'Preview link ready — read-only, expires in 7 days.');
+    if(openAfter&&lastPreviewUrl)window.open(lastPreviewUrl,'_blank','noopener');
+  }catch(e){ setPublishNote(e.message||'Could not create preview. Sign in first, then try again.',true); }
+  finally{ publishBusy=false; if(active)renderPublish(active); }
+}
+$('createPreview').onclick=()=>createPreview(true);
+$('revokePreview').onclick=async()=>{
+  if(!active||publishBusy)return; publishBusy=true; renderPublish(active);
+  try{ const d=await api('/api/genesis/preview',{appId:active.id,action:'revoke'});
+    lastPreviewUrl=''; mergePublishResponse(d); setPublishNote(d.note||'Preview link revoked.');
+  }catch(e){ setPublishNote(e.message||'Could not revoke preview.',true); }
+  finally{ publishBusy=false; if(active)renderPublish(active); }
+};
+$('copyPreviewUrl').onclick=async()=>{
+  if(!lastPreviewUrl)return; const ok=await copyText(lastPreviewUrl);
+  setPublishNote(ok?'Preview link copied — share it with anyone. They can look, not buy.':lastPreviewUrl,!ok);
 };
 $('copyPublishUrl').onclick=async()=>{
   const url=$('publishUrl').value; if(!url) return;
@@ -593,8 +627,10 @@ function renderSiteEditor(app){
   panel.hidden=false; $('paymentsPanel').hidden=false;
   const st=app.site; st.theme=st.theme||{}; st.pages=st.pages||[];
   if(!st.pages.some(p=>(p.slug||p.id)===currentPage)) currentPage=(st.pages[0]&&(st.pages[0].slug||st.pages[0].id))||'home';
-  $('previewSite').href=isPublic(app)?publicUrlFor(app):'#';
-  $('previewSite').textContent=isPublic(app)?'Preview live site':(window.__planLimits&&window.__planLimits.planId==='free'?'Free preview · GENESIS watermark':'Publish below to preview live');
+  const pv=$('previewSite');
+  pv.href=isPublic(app)?publicUrlFor(app):(lastPreviewUrl||'#');
+  pv.textContent=isPublic(app)?'Open live site':'👁 Preview my site (free)';
+  pv.onclick=isPublic(app)?null:(e)=>{e.preventDefault();document.getElementById('publishPanel')?.scrollIntoView({behavior:'smooth'});createPreview(true);};
   const bm=brandMarkOf(st,app); st.brandMark=bm;
   const bmSelect=(id,options,value)=>`<select id="${id}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px;background:#ffe0b8">${options.map(([v,label])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
   const bmInput='padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px';

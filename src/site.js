@@ -1106,13 +1106,14 @@ function siteRoot(site, baseUrl) {
 }
 const stars = (rating) => '★'.repeat(Math.round(Math.min(5, Math.max(0, rating || 5)))) + '☆'.repeat(5 - Math.round(Math.min(5, Math.max(0, rating || 5))));
 
-function renderSiteHtml(app, pageSlug = 'home', baseUrl = '') {
+function renderSiteHtml(app, pageSlug = 'home', baseUrl = '', opts = {}) {
+  const preview = Boolean(opts && opts.preview);
   if (!app || typeof app !== 'object') throw new TypeError('renderSiteHtml needs a site or app object');
   const site = publicSite(app);
   const wanted = slugify(String(pageSlug || 'home').replace(/^\/+|\/+$/g, '') || 'home', 'home');
   const page = site.pages.find((p) => p.slug === (wanted === 'index' ? 'home' : wanted))
     || site.pages.find((p) => p.slug === 'home') || site.pages[0];
-  const root = siteRoot(site, baseUrl);
+  const root = preview && opts.root ? String(opts.root).replace(/\/+$/,'') : siteRoot(site, baseUrl);
   const urlFor = (slug) => `${root}/${slug}`;
   const t = site.theme;
   const featured = site.products[0];
@@ -1145,7 +1146,7 @@ function renderSiteHtml(app, pageSlug = 'home', baseUrl = '') {
               <button type="button" class="btn btn-small" data-add-to-cart
                 data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}"
                 data-price="${escapeHtml(p.price)}" data-currency="${escapeHtml(p.currency)}"
-                data-image="${escapeHtml(p.image)}">Add to cart</button>
+                data-image="${escapeHtml(p.image)}"${preview ? ' disabled aria-disabled="true" title="Preview only — publish with Starter to sell"' : ''}>${preview ? 'Preview only' : 'Add to cart'}</button>
             </div>
           </div>
         </article>`;
@@ -1170,7 +1171,7 @@ function renderSiteHtml(app, pageSlug = 'home', baseUrl = '') {
           <button type="button" class="btn btn-primary" data-add-to-cart data-open-cart
             data-id="${escapeHtml(featured.id)}" data-name="${escapeHtml(featured.name)}"
             data-price="${escapeHtml(featured.price)}" data-currency="${escapeHtml(featured.currency)}"
-            data-image="${escapeHtml(featured.image)}">Add to cart</button>
+            data-image="${escapeHtml(featured.image)}"${preview ? ' disabled aria-disabled="true" title="Preview only — publish with Starter to sell"' : ''}>${preview ? 'Preview only' : 'Add to cart'}</button>
           ${hasShop ? `<a class="btn btn-ghost" href="${escapeHtml(urlFor('shop'))}">Back to shop</a>` : ''}
         </div>
         <ul class="trust"><li>Secure checkout</li><li>Tracked delivery</li><li>30-day returns</li></ul>
@@ -1480,7 +1481,8 @@ h1{font-size:clamp(40px,6.4vw,72px)}h2{font-size:clamp(30px,4.4vw,46px)}h3{font-
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
-<body data-site-slug="${escapeHtml(site.slug)}" data-currency="${escapeHtml(site.currency)}">
+<body data-site-slug="${escapeHtml(site.slug)}" data-currency="${escapeHtml(site.currency)}"${preview ? ' data-preview="1"' : ''}>
+${preview ? `<div role="note" style="position:sticky;top:0;z-index:200;background:#10231c;color:#f5eeda;text-align:center;padding:12px 16px;font:700 15px system-ui">Preview — publish with Starter to go live. Checkout and forms are switched off in preview.</div>` : ''}
 <header class="site-header"><div class="wrap header-inner">
   ${brandLockup()}
   <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="main-nav">Menu</button>
@@ -1518,7 +1520,7 @@ ${privacyBody}
   <div class="cart-foot">
     <div class="cart-total"><span>Subtotal</span><strong data-cart-total>${escapeHtml(formatMoney(0, site.currency))}</strong></div>
     <p class="muted" style="margin:0">Taxes and delivery calculated at checkout.</p>
-    <button type="button" class="btn btn-primary btn-block" data-checkout>Checkout securely</button>
+    <button type="button" class="btn btn-primary btn-block" data-checkout${preview ? ' disabled aria-disabled="true"' : ''}>${preview ? 'Preview only — checkout off' : 'Checkout securely'}</button>
     <p class="form-status" data-checkout-status role="status" aria-live="polite"></p>
   </div>
 </aside>
@@ -1527,6 +1529,7 @@ ${privacyBody}
 (function(){
   'use strict';
   var slug=document.body.dataset.siteSlug||'site';
+  var isPreview=document.body.dataset.preview==='1';
   var currency=document.body.dataset.currency||'USD';
   var symbols={USD:'$',GBP:'\\u00A3',EUR:'\\u20AC',NGN:'\\u20A6',KES:'KSh ',GHS:'GH\\u20B5',ZAR:'R',INR:'\\u20B9',JPY:'\\u00A5',CAD:'$',AUD:'$'};
   function money(n){var s=symbols[currency]||(currency+' ');return s+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2});}
@@ -1550,7 +1553,7 @@ ${privacyBody}
   function totals(){return cart.reduce(function(a,i){return{count:a.count+i.qty,total:a.total+i.price*i.qty};},{count:0,total:0});}
   function render(){
     var t=totals();if(countEl)countEl.textContent=t.count;if(totalEl)totalEl.textContent=money(t.total);
-    if(checkoutBtn)checkoutBtn.disabled=!cart.length;
+    if(checkoutBtn)checkoutBtn.disabled=isPreview||!cart.length;
     if(!itemsEl)return;itemsEl.textContent='';
     if(!cart.length){var empty=document.createElement('div');empty.className='cart-empty';
       empty.textContent='Your cart is empty — add something you love.';itemsEl.appendChild(empty);return;}
@@ -1595,6 +1598,7 @@ ${privacyBody}
     });
   });
   if(checkoutBtn)checkoutBtn.addEventListener('click',function(){
+    if(isPreview){if(statusEl)statusEl.textContent='Preview only — publish with Starter to take payments.';return;}
     if(!cart.length)return;
     checkoutBtn.disabled=true;checkoutBtn.textContent='Starting checkout\\u2026';
     if(statusEl)statusEl.textContent='';
@@ -1610,7 +1614,7 @@ ${privacyBody}
         else if(statusEl)statusEl.textContent=(result.data&&result.data.error)||'Checkout is not available yet — please contact us to complete your order.';
       })
       .catch(function(){if(statusEl)statusEl.textContent='Checkout is not available yet — please contact us to complete your order.';})
-      .finally(function(){checkoutBtn.disabled=!cart.length;checkoutBtn.textContent='Checkout securely';});
+      .finally(function(){checkoutBtn.disabled=isPreview||!cart.length;checkoutBtn.textContent=isPreview?'Preview only — checkout off':'Checkout securely';});
   });
   document.querySelectorAll('[data-demo-form]').forEach(function(form){
     form.addEventListener('submit',function(e){

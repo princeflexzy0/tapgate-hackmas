@@ -180,8 +180,24 @@
         <p class="panel-copy">Your app stays private until you publish it. Publishing creates a public link anyone can open; unpublishing locks it again instantly. Your records and editor always stay in this workspace.</p>
 
         <div class="publish-grid">
+          <div class="publish-card preview-card">
+            <div class="publish-card-head"><svg class="icon"><use href="#i-play"/></svg><h3>Preview — free, read-only</h3></div>
+            <p class="publish-copy"><b>Preview</b> lets you (and anyone you share the link with) look at the full site and understand what you built. Nobody can buy, pay or send messages in preview.<br><b>Publish</b> makes it a real live site that can sell — that starts with Starter ($5/mo).</p>
+            <label for="previewUrl">Preview link (expires in 7 days)</label>
+            <div class="url-row">
+              <input id="previewUrl" readonly value="" placeholder="Create a preview link to share" aria-describedby="previewHint">
+              <button class="ghost small" id="copyPreviewUrl" type="button" disabled>Copy</button>
+              <a class="ghost small" id="openPreviewUrl" href="#" target="_blank" rel="noopener" hidden>Open</a>
+            </div>
+            <p class="hint" id="previewHint">No preview link yet. Creating a new one replaces the old link.</p>
+            <div class="row wrap" style="gap:8px;margin-top:10px">
+              <button class="primary small" id="createPreview" type="button">👁 Preview my site</button>
+              <button class="ghost small" id="revokePreview" type="button" hidden>Revoke link</button>
+            </div>
+          </div>
+
           <div class="publish-card">
-            <div class="publish-card-head"><svg class="icon"><use href="#i-globe"/></svg><h3>Public link</h3></div>
+            <div class="publish-card-head"><svg class="icon"><use href="#i-globe"/></svg><h3>Public link — publish to sell</h3></div>
             <label for="publishUrl">Public URL</label>
             <div class="url-row">
               <input id="publishUrl" readonly value="" placeholder="Publish to create your link" aria-describedby="publishHint">
@@ -297,7 +313,7 @@
 
     <section class="panel demo-panel" id="demoPanel" aria-labelledby="demoTitle">
       <div class="panel-head"><div><p class="section-label">Demo</p><h2 id="demoTitle">Watch a real user build a site — 82 seconds</h2></div></div>
-      <p class="panel-copy">New here? Press play. A real screen recording: opening GENESIS, creating an account, describing a bakery, editing it, publishing it and connecting a bank — every click shown and explained.</p>
+      <p class="panel-copy">New here? Press play. A real screen recording: opening GENESIS, creating an account, describing a bakery, editing it, previewing it free, publishing it and connecting a bank — every click shown and explained.</p>
       <video class="real-demo-video" controls preload="metadata" poster="/genesis-real-demo-poster.jpg" playsinline>
         <source src="/genesis-real-demo.mp4" type="video/mp4">
       </video>
