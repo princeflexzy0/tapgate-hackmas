@@ -93,3 +93,25 @@
     });
   }).catch(function(){});
 })();
+
+/* Signed-in visitors on public pages get a clear way back into the
+   workspace instead of Sign in / Start free. */
+(function(){
+  if(!document.querySelector('.lp-header-cta,.lp-signin'))return;
+  fetch('/api/state',{headers:{accept:'application/json'}})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(!d||!d.user||!d.user.signedIn)return;
+      document.querySelectorAll('.lp-signin').forEach(function(a){
+        a.textContent='Open workspace'; a.setAttribute('href','/app');
+      });
+      document.querySelectorAll('.lp-cta-btn').forEach(function(a){
+        a.textContent='Open workspace →'; a.setAttribute('href','/app');
+      });
+      document.querySelectorAll('[data-sticky-cta]').forEach(function(a){
+        a.setAttribute('href','/app');
+        var b=a.querySelector('b'); if(b)b.textContent='Open workspace →';
+        var s=a.querySelector('span'); if(s)s.textContent='Welcome back';
+      });
+    }).catch(function(){});
+})();

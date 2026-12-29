@@ -256,11 +256,6 @@ input::placeholder{color:var(--faint)}
 .memgroup>b{font-size:11px;font-weight:650;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
 .memgroup .chips{margin-top:8px}
 .memgroup .fieldchip{padding:4px 11px}
-.workspace-foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:28px;
-  padding-top:18px;border-top:1px solid var(--line);color:var(--faint);font-size:12.5px}
-.workspace-foot nav{display:flex;gap:16px;flex-wrap:wrap}
-.workspace-foot a{color:var(--muted);text-decoration:none;font-weight:550}
-.workspace-foot a:hover{color:var(--ink)}
 .mobile-nav{display:none}
 
 /* ---------- Auth modal ---------- */
@@ -673,8 +668,7 @@ footer{margin-top:56px;padding-top:36px;border-top:1px solid var(--line)}
   .row.wrap input,.row.wrap select{min-width:0;flex-basis:100%}
   .row.wrap .ghost{flex:1}
   .sheet{padding:24px 20px;max-height:calc(100dvh - 36px);overflow:auto}
-  .workspace-foot{padding-bottom:8px}
-  .page,.legal{padding-left:18px;padding-right:18px}
+    .page,.legal{padding-left:18px;padding-right:18px}
   .top{gap:10px;margin-bottom:32px}
   .footgrid{gap:22px}
   /* Publish panel stacks cleanly */
@@ -1421,3 +1415,6 @@ input:focus,select:focus,textarea:focus{border-color:#0c3b34!important;outline-c
 .lp-header .lp-signin{color:#f6f4ef!important;font-weight:650}
 
 .billing-note{min-height:20px;font-weight:600;color:var(--green,#0c3b34)}
+
+/* Workspace -> landing home link */
+.home-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;font-weight:600}
