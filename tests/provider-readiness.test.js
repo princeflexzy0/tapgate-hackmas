@@ -160,7 +160,7 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   // Workspace never shows providers/env internals to users (2026-12-29).
   const workspace = await (await fetch(`${base}/app`)).text();
   assert.doesNotMatch(workspace, /providersPanel|Connected services|environment variables/);
-  assert.match(workspace, /Watch GENESIS work/);
+  assert.match(workspace, /Watch a real user build a site/);
   const landing = await (await fetch(`${base}/`)).text();
   assert.doesNotMatch(landing, /id="providers"/); // providers hidden publicly
   assert.doesNotMatch(landing, /Deepgram|Pinecone/);

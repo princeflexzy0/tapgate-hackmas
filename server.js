@@ -27,7 +27,7 @@ const runware = require('./src/runware');
 const { createMemory } = require('./src/memory');
 const memory = createMemory(process.env.STATE_FILE || undefined);
 const PUBLIC = path.join(__dirname, 'public');
-const TYPES = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.svg':'image/svg+xml', '.webp':'image/webp', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon' };
+const TYPES = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.svg':'image/svg+xml', '.webp':'image/webp', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon', '.mp4':'video/mp4' };
 function json(res, code, body){ res.writeHead(code,{'content-type':'application/json'}); res.end(JSON.stringify(body)); }
 function html(res, code, body){ res.writeHead(code,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'}); res.end(body); }
 function readBody(req){ return new Promise((resolve,reject)=>{ let d=''; req.on('data',c=>{d+=c; if(d.length>4e6) reject(new Error('Too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch{reject(new Error('Bad JSON'));} }); }); }
@@ -751,7 +751,7 @@ const server = http.createServer(async (req,res)=>{
     let buf=fs.readFileSync(full);
     /* Visuals are stored base64 (repo push is text-only); decode to real
        WebP bytes for the browser, cached. Binary files pass through. */
-    if(ext==='.webp'&&buf.subarray(0,4).toString()!=='RIFF'){
+    if((ext==='.webp'&&buf.subarray(0,4).toString()!=='RIFF')||(ext==='.mp4'&&buf.subarray(4,8).toString()!=='ftyp')||(ext==='.jpg'&&buf[0]!==0xff)){
       if(!webpCache.has(full)) webpCache.set(full,Buffer.from(buf.toString('utf8').trim(),'base64'));
       buf=webpCache.get(full);
     }
