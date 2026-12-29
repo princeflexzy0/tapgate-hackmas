@@ -66,7 +66,7 @@ test('record update, duplicate, search, memory, pricing',()=>{
   assert.equal(searchRecords(a,'market').length,2);
   const mem=extractMemory([a,generateApp('client CRM pipeline')]);
   assert.ok(mem.people.length>=1); assert.ok(mem.categories.includes('Food'));
-  assert.equal(PRICING.length,4); assert.equal(PRICING[2].price,30);
+  assert.equal(PRICING.length,5); assert.equal(PRICING[1].price,5); assert.equal(PRICING[3].price,30);
 });
 test('inventory and booking kinds',()=>{
   assert.equal(generateApp('Inventory for my shop').kind,'inventory');

@@ -264,8 +264,9 @@ function searchRecords(app, query){
   return (app.records||[]).filter(r=>Object.values(r).join(' ').toLowerCase().includes(q));
 }
 const PRICING=[
-  {plan:'Free',price:0,unit:'forever',features:['3 living apps','Voice creation','Private memory','Approval-locked actions']},
-  {plan:'Personal',price:15,unit:'/month',features:['Unlimited living apps','Voice evolution + undo','Reminders & follow-up drafts','Cross-app memory']},
+  {plan:'Free',price:0,unit:'taste',features:['1 private draft','30 credits once','Watermarked preview','No publishing']},
+  {plan:'Starter',price:5,unit:'/month',features:['Publish 1 app','Bank + checkout (8% commission)','200 credits/mo','No watermark, export included']},
+  {plan:'Personal',price:15,unit:'/month',features:['Publish 3 apps','Custom domain / DNS','500 credits/mo','5% seller commission']},
   {plan:'Pro',price:30,unit:'/month',features:['Business apps: CRM, bookings, inventory','Automations & reports','Document archive (Box)','Priority agent actions'],highlight:true},
   {plan:'Team',price:99,unit:'/month',features:['Shared apps & roles (WorkOS)','Approvals & audit history','Template marketplace access','Family / small-business workspace']},
 ];

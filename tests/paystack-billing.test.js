@@ -201,12 +201,12 @@ test('successful subscription + pack grant exactly once across webhook and verif
   assert.equal(first.ok, true);
   assert.equal(first.creditsGranted, 500);
   assert.equal(lib.billing.plan, 'personal');
-  assert.equal(lib.billing.balance, 550);
+  assert.equal(lib.billing.balance, 530);
   assert.equal(lib.billing.subscription.status, 'active');
 
   const duplicate = billing.applySuccessfulTransaction(state, tx, { env: ENV, source: 'verify' });
   assert.equal(duplicate.duplicate, true);
-  assert.equal(lib.billing.balance, 550);
+  assert.equal(lib.billing.balance, 530);
 
   const pack = await billing.initializeBillingCheckout({
     state, userKey, email: EMAIL, packId: 'creator', env: ENV, fetchImpl,
@@ -215,9 +215,9 @@ test('successful subscription + pack grant exactly once across webhook and verif
     metadata: { user_key: userKey, item_id: 'creator' },
   });
   assert.equal(billing.applySuccessfulTransaction(state, packTx, { env: ENV }).creditsGranted, 1_000);
-  assert.equal(lib.billing.balance, 1_550);
+  assert.equal(lib.billing.balance, 1_530);
   assert.equal(billing.applySuccessfulTransaction(state, packTx, { env: ENV }).duplicate, true);
-  assert.equal(lib.billing.balance, 1_550);
+  assert.equal(lib.billing.balance, 1_530);
 });
 
 test('mismatched or unconfirmed transactions grant nothing', async () => {
@@ -242,7 +242,7 @@ test('mismatched or unconfirmed transactions grant nothing', async () => {
     assert.equal(out.ok, false, reason);
     assert.equal(out.reason, reason);
   }
-  assert.equal(lib.billing.balance, 50);
+  assert.equal(lib.billing.balance, 30);
   assert.equal(lib.billing.plan, 'free');
 });
 
@@ -258,9 +258,9 @@ test('renewal charge without an intent grants monthly credits once', () => {
   assert.equal(out.ok, true);
   assert.equal(out.creditsGranted, 1_500);
   assert.equal(lib.billing.plan, 'pro');
-  assert.equal(lib.billing.balance, 1_550);
+  assert.equal(lib.billing.balance, 1_530);
   assert.equal(billing.applyWebhookEvent(state, { event: 'charge.success', data: tx }, { env: ENV }).duplicate, true);
-  assert.equal(lib.billing.balance, 1_550);
+  assert.equal(lib.billing.balance, 1_530);
 });
 
 test('lifecycle events sync status, never grant, disable drops to Free keeping pack balance', () => {
@@ -276,7 +276,7 @@ test('lifecycle events sync status, never grant, disable drops to Free keeping p
   };
   const created = billing.applyWebhookEvent(state, { event: 'subscription.create', data }, { env: ENV });
   assert.equal(created.ok, true);
-  assert.equal(lib.billing.balance, 50); // no grant on create
+  assert.equal(lib.billing.balance, 30); // no grant on create
   assert.equal(lib.billing.subscription.status, 'active');
   assert.equal(JSON.stringify(scale.billingState(lib)).includes('email_token_do_not_expose'), false);
 
@@ -429,7 +429,7 @@ test('server: guest billing 401, signed-in free/provider guard, signed webhook g
   assert.equal(free.body.status, 'free_plan');
 
   const before = await call(user, 'GET', '/api/billing');
-  assert.equal(before.body.billing.balance, 50);
+  assert.equal(before.body.billing.balance, 30);
   assert.equal(before.body.paystack.mode, 'test');
   assert.equal(JSON.stringify(before.body).includes(SECRET), false);
 
@@ -449,10 +449,10 @@ test('server: guest billing 401, signed-in free/provider guard, signed webhook g
   assert.equal(delivered.body.duplicate, false);
 
   const after = await call(user, 'GET', '/api/billing');
-  assert.equal(after.body.billing.balance, 300);
+  assert.equal(after.body.billing.balance, 280);
 
   const redelivered = await call(null, 'POST', '/webhooks/paystack', payload, { 'x-paystack-signature': signature });
   assert.equal(redelivered.status, 200);
   assert.equal(redelivered.body.duplicate, true);
-  assert.equal((await call(user, 'GET', '/api/billing')).body.billing.balance, 300);
+  assert.equal((await call(user, 'GET', '/api/billing')).body.billing.balance, 280);
 });

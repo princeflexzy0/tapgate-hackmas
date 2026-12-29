@@ -29,16 +29,15 @@ function parseBps(value) {
   return bps;
 }
 
-// Seller commission by the seller's GENESIS plan: Free 10%, paid plans
-// 5% / 4% / 3%. The seller keeps the rest via the Paystack subaccount
+// Seller commission: Free cannot sell; Starter 8%, Personal 5%, Pro 4%, Team 3%. The seller keeps the rest via the Paystack subaccount
 // split (transaction_charge is GENESIS' cut). Env can override per plan
 // (GENESIS_COMMISSION_BPS_FREE etc.); the old single GENESIS_COMMISSION_BPS
 // no longer flattens every seller to one rate.
-const PLAN_COMMISSION_BPS = Object.freeze({ free: 1000, personal: 500, pro: 400, team: 300 });
+const PLAN_COMMISSION_BPS = Object.freeze({ free: 0, starter: 800, personal: 500, pro: 400, team: 300 });
 
 function sellerPlanId(value) {
   const plan = clean(value)?.toLowerCase();
-  return Object.prototype.hasOwnProperty.call(PLAN_COMMISSION_BPS, plan) ? plan : 'free';
+  return Object.prototype.hasOwnProperty.call(PLAN_COMMISSION_BPS, plan) ? plan : 'starter'; // legacy/unknown sellers: Starter rate; explicit free = cannot sell (server-gated)
 }
 
 function commissionBpsForPlan(planId, env) {
@@ -48,9 +47,9 @@ function commissionBpsForPlan(planId, env) {
 }
 
 function commissionBps(env) {
-  // Back-compat: default (Free-plan) rate. Tiered rates are built in, so
+  // Back-compat: default (Starter-plan) rate. Tiered rates are built in, so
   // commission is always configured — no env var required to sell.
-  return commissionBpsForPlan('free', env);
+  return commissionBpsForPlan('starter', env);
 }
 
 /**

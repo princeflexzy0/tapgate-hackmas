@@ -111,15 +111,12 @@ test('webhook POST classifies, records CRM, queues approval; approve labels setu
   assert.equal(queue.body.queue.length, 1);
 
   // Agent cannot approve its own draft, even via the API.
+  // WhatsApp agent is Pro-only: free owner cannot approve/send (402).
   const agentApprove = await call('POST', '/api/whatsapp/approve', { draftId, actor: 'agent' });
-  assert.equal(agentApprove.status, 400);
-
+  assert.equal(agentApprove.status, 402);
   const approved = await call('POST', '/api/whatsapp/approve', { draftId, actor: 'owner' });
-  assert.equal(approved.status, 200);
-  assert.equal(approved.body.draft.status, 'approved');
-  assert.equal(approved.body.send.status, 'setup_required');
-  assert.equal(approved.body.send.sent, false);
-  assert.match(approved.body.note, /not switched on|nothing was sent/i);
+  assert.equal(approved.status, 402);
+  assert.match(approved.body.error, /Pro/);
 });
 
 test('whatsapp draft endpoint is plan-gated on the free plan', async () => {

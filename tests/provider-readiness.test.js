@@ -53,7 +53,7 @@ test('previewCheckout is a safe dry-run: no checkout, missing names, mode label'
   assert.equal(ready.dryRun, true);
   assert.equal(ready.externalCalls, false);
   assert.equal(ready.checkoutUrl, null);
-  assert.equal(ready.commissionMinor, 1_000);
+  assert.equal(ready.commissionMinor, 800);
   assert.equal(ready.mode, 'test');
   assert.equal(ready.testMode, true);
   assert.match(ready.label, /Dry run only/);
@@ -152,7 +152,7 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   assert.match(workosCheck.note, /Not configured/);
   assert.equal(result.checkoutDryRun.stripe, undefined);
   assert.equal(result.checkoutDryRun.paystack.status, 'ready');
-  assert.equal(result.checkoutDryRun.paystack.commissionMinor, 2_000);
+  assert.equal(result.checkoutDryRun.paystack.commissionMinor, 1_600);
   assert.equal(result.checkoutDryRun.paystack.checkoutUrl, null);
   assert.equal(result.checkoutDryRun.paystack.mode, 'test');
   assertNoSecrets(JSON.stringify(result));
@@ -164,5 +164,5 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   const landing = await (await fetch(`${base}/`)).text();
   assert.doesNotMatch(landing, /id="providers"/); // providers hidden publicly
   assert.doesNotMatch(landing, /Deepgram|Pinecone/);
-  assert.match(landing, /Free 10% · Personal 5% · Pro 4% · Team 3%/);
+  assert.match(landing, /Starter 8% · Personal 5% · Pro 4% · Team 3%/);
 });

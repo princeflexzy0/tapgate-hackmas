@@ -110,8 +110,8 @@ test('signed-in session opens private workspace; sign-out locks it again', async
   assert.ok(!guestState.body.genesis.apps.some(a => a.id === appId));
 
   const pub = await call(u, 'POST', '/api/genesis/publish', { appId });
-  assert.equal(pub.status, 200);
-  assert.equal(pub.body.published, true);
+  assert.equal(pub.status, 402); // Free is taste-only; Starter unlocks publishing
+  assert.match(pub.body.error, /Starter/);
 
   const out = await call(u, 'POST', '/api/auth/signout', {});
   assert.equal(out.status, 200);

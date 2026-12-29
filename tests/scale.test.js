@@ -2,16 +2,16 @@
 const test=require('node:test');const assert=require('node:assert');
 const scale=require('../src/scale');
 test('plans include credits and limits',()=>{
-  assert.equal(scale.PLANS.length,4);
-  assert.equal(scale.planById('free').monthlyCredits,50);
+  assert.equal(scale.PLANS.length,5);
+  assert.equal(scale.planById('free').monthlyCredits,30);
   assert.equal(scale.planById('pro').whatsapp,true);
 });
 test('charge deducts and gates plan features',()=>{
   const lib={};scale.charge(lib,'generate');
-  assert.equal(scale.billingState(lib).balance,40);
+  assert.equal(scale.billingState(lib).balance,20);
   assert.throws(()=>scale.charge(lib,'image'),/higher plan/);
   lib.billing.plan='personal';scale.charge(lib,'image');
-  assert.equal(scale.billingState(lib).balance,35);
+  assert.equal(scale.billingState(lib).balance,15);
 });
 test('insufficient credits blocked',()=>{
   const lib={billing:{plan:'personal',balance:3,ledger:[],period:'2026-12'}};

@@ -37,11 +37,11 @@ test('logo upload has preview, explicit save and downscale', () => {
 test('plan limits are plain and custom domain is gated', () => {
   const { planLimits } = require('../src/scale');
   const free = planLimits({ billing: { plan: 'free', balance: 50, ledger: [], period: new Date().toISOString().slice(0, 7) } });
-  assert.equal(free.appLimit, 3);
+  assert.equal(free.appLimit, 1);
   assert.equal(free.features.find((f) => f.id === 'customDomain').included, false);
-  assert.equal(free.features.find((f) => f.id === 'whatsapp').unlock, 'Pro');
-  assert.match(free.note, /unlock when you subscribe/);
-  assert.match(read('server.js'), /Custom domains are on Personal and above/);
+  assert.equal(free.features.find((f) => f.id === 'whatsapp').unlock, 'Pro $30/mo');
+  assert.match(free.note, /Starter \(\$5\/mo\) unlocks publishing/);
+  assert.match(read('server.js'), /Custom domain \/ DNS needs Personal/);
   assert.match(read('public/app.js'), /what is included and what is limited/);
 });
 

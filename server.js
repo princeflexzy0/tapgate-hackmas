@@ -352,7 +352,7 @@ const server = http.createServer(async (req,res)=>{
       const heard=await providers.transcribeAudio({transcript:body.transcript||body.prompt,audioBase64:body.audioBase64});
       const prompt=heard.transcript||body.prompt;
       const isBusinessBox=/business-in-a-box|complete business|whole business/i.test(prompt||'');
-      const lib0=library(memory.load(),key); if(scale.planById(scale.ensureBilling(lib0).plan).appLimit && lib0.apps.length>=scale.planById(scale.ensureBilling(lib0).plan).appLimit) throw new Error('Free plan includes 3 living apps — upgrade to create more.');
+      const lib0=library(memory.load(),key); if(scale.planById(scale.ensureBilling(lib0).plan).appLimit && lib0.apps.length>=scale.planById(scale.ensureBilling(lib0).plan).appLimit) throw new Error(scale.planById(scale.ensureBilling(lib0).plan).name+' plan includes '+scale.planById(scale.ensureBilling(lib0).plan).appLimit+' draft app(s) — upgrade in Credits & plans to create more.');
       const [spec,similar,owner]=await Promise.all([
         providers.llmGenerateSpec(prompt).catch((e)=>({provider:'deterministic-fallback',model:null,mode:'deterministic',fallback:true,fallbackReason:'provider_error',attempts:[],error:{code:e?.code||'provider_error',message:'AI model request failed',...(e?.status?{status:e.status}:{})}})),
         providers.pineconeSearch({kind:body.kind||'app',text:prompt}).catch(()=>null),
@@ -391,6 +391,9 @@ const server = http.createServer(async (req,res)=>{
     }
     if(url.pathname==='/api/genesis/act'&&req.method==='POST'){
       const body=await readBody(req); let app;
+      { const lib0=library(s0,key); const app0=lib0.apps[findOwned(lib0,body.appId)];
+        const approvingShare=(body.action||{}).type==='approve'&&(app0.pendingActions||[]).some(a=>a.type==='share'&&a.status==='awaiting_approval');
+        if(approvingShare&&!app0.shared) scale.requirePublish(lib0,lib0.apps,app0.id); }
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         app=actOnApp(lib.apps[i],body.action||{}); lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app));
@@ -415,7 +418,7 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req); let app;
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId); app=lib.apps[i];
         if(body.site&&typeof body.site==='object') app.site=body.site;
-        if(body.payments&&typeof body.payments==='object') app.payments={...(app.payments||{}),...body.payments};
+        if(body.payments&&typeof body.payments==='object'&&scale.planById(scale.ensureBilling(lib).plan).bank) app.payments={...(app.payments||{}),...body.payments};
         if(body.title) app.title=String(body.title).slice(0,80);
         app.version=(app.version||1)+1;
         app.history=[...(app.history||[]),{v:app.version,change:body.change||'Edited site visually',at:new Date().toISOString()}];
@@ -426,6 +429,7 @@ const server = http.createServer(async (req,res)=>{
       const body=await readBody(req);
       const hit=allApps(s0).find(({app})=>app.shared&&app.slug===String(body.slug||'').toLowerCase());
       const pay=(hit&&hit.app.payments)||{};
+      if(hit) scale.requirePlan(library(s0,hit.owner),'bank','Seller checkout');
       const out=await payments.createCheckout({
         provider:'paystack',
         amountMinor:Math.round(Number(body.amountMinor||0)),
@@ -458,7 +462,7 @@ const server = http.createServer(async (req,res)=>{
         return json(res,200,{banks:banks.length?banks:fallback,source:banks.length?'paystack':'fallback'});
       }catch{ return json(res,200,{banks:fallback,source:'fallback'}); } }
     if((url.pathname==='/api/genesis/bank/resolve'||url.pathname==='/api/genesis/bank/connect')&&req.method==='POST'){
-      requireSignedIn(auth); const body=await readBody(req);
+      requireSignedIn(auth); scale.requirePlan(library(s0,key),'bank','Connecting your bank'); const body=await readBody(req);
       const secret=String(process.env.PAYSTACK_SECRET_KEY||'').trim();
       if(!secret) throw new Error('Payments are not switched on yet — GENESIS support is finishing setup. Your site can still publish; connect your bank once payments open.');
       const bankCode=String(body.bankCode||'').trim();
@@ -501,6 +505,8 @@ const server = http.createServer(async (req,res)=>{
     if(url.pathname==='/api/genesis/publish'&&req.method==='POST'){ requireSignedIn(auth);
       const body=await readBody(req); let app;
       const want=body.publish!==false;
+      if(want){ const lib0=library(s0,key); const app0=lib0.apps[findOwned(lib0,body.appId)];
+        if(!app0.shared) scale.requirePublish(lib0,lib0.apps,app0.id); }
       const state=memory.update(s=>{ const lib=library(s,key); const i=findOwned(lib,body.appId);
         app=lib.apps[i]; publish.ensureSlug(app, allApps(s).filter(x=>x.app.id!==app.id).map(x=>x.app));
         app.shared=want; app.deployed=want; app.visibility=want?'public':'private';
@@ -512,7 +518,7 @@ const server = http.createServer(async (req,res)=>{
     if(url.pathname==='/api/genesis/domain'&&req.method==='POST'){ requireSignedIn(auth);
       const body=await readBody(req);
       const planD=scale.planById(scale.ensureBilling(library(s0,key)).plan);
-      if(!planD.customDomain) throw new Error(`Custom domains are on Personal and above — your ${planD.name} plan uses your free GENESIS link. Upgrade in Credits & plans to connect your own domain.`);
+      if(!planD.customDomain) throw new Error(`Custom domain / DNS needs Personal ($15/mo) — your ${planD.name} plan cannot connect a domain. Upgrade in Credits & plans.`);
       const v=publish.validateDomain(body.domain||'');
       if(!v.valid) throw new Error(v.errors?.[0]||'Enter a valid domain, e.g. app.yourbusiness.com');
       const target=domainTarget(req);
@@ -527,6 +533,7 @@ const server = http.createServer(async (req,res)=>{
     }
     if(url.pathname==='/api/genesis/domain/verify'&&req.method==='POST'){ requireSignedIn(auth);
       const body=await readBody(req); 
+      scale.requirePlan(library(s0,key),'customDomain','Custom domain / DNS');
       const lib0=library(s0,key); const app0=lib0.apps[findOwned(lib0,body.appId)];
       if(!app0.customDomain?.domain) throw new Error('Connect a custom domain first');
       const check=await publish.checkDomain(app0.customDomain.domain,
@@ -538,7 +545,7 @@ const server = http.createServer(async (req,res)=>{
         lib.apps[i]=app; });
       return json(res,200,appResponse(req,state,key,app,{domain:app.customDomain.domain,status:check.status,verified:check.verified,check}));
     }
-    if(url.pathname==='/api/genesis/export'&&req.method==='GET'){ requireSignedIn(auth);
+    if(url.pathname==='/api/genesis/export'&&req.method==='GET'){ requireSignedIn(auth); scale.requirePlan(library(s0,key),'export','Exporting your app');
       const lib=library(s0,key);
       const app=lib.apps[findOwned(lib,url.searchParams.get('appId'))];
       publish.ensureSlug(app,[]);
@@ -698,7 +705,7 @@ const server = http.createServer(async (req,res)=>{
         note:result.draft.status==='quarantined'?'Quarantined: injected send instruction detected — nothing sent.'
           :'Draft only — nothing sent. Approve it and GENESIS sends it on WhatsApp for you.',
         charge:entry,billing:scale.billingState(library(state,key))}); }
-    if(url.pathname==='/api/whatsapp/approve'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
+    if(url.pathname==='/api/whatsapp/approve'&&req.method==='POST'){ requireSignedIn(auth); scale.requirePlan(library(s0,key),'whatsapp','WhatsApp customer agent'); const body=await readBody(req); 
       const store=whatsapp.ensureStore(library(memory.load(),key));
       whatsapp.approveDraft(store,body.draftId||body.id,body.actor||'owner');
       const {draft,send}=await whatsapp.sendApprovedDraft(store,body.draftId||body.id);
@@ -706,7 +713,7 @@ const server = http.createServer(async (req,res)=>{
       return json(res,200,{draft,send,note:send.status==='sent'?'Approved and sent via Meta Graph API.'
         :send.status==='setup_required'?'Approved — WhatsApp sending is not switched on for this workspace yet, so nothing was sent. Your approved draft is saved.'
         :'Approved — nothing was sent.'}); }
-    if(url.pathname==='/api/whatsapp/send'&&req.method==='POST'){ requireSignedIn(auth); const body=await readBody(req); 
+    if(url.pathname==='/api/whatsapp/send'&&req.method==='POST'){ requireSignedIn(auth); scale.requirePlan(library(s0,key),'whatsapp','WhatsApp customer agent'); const body=await readBody(req); 
       const store=whatsapp.ensureStore(library(memory.load(),key));
       const {draft,send}=await whatsapp.sendApprovedDraft(store,body.draftId||body.id);
       memory.update(s=>{ library(s,key).whatsapp=store; });

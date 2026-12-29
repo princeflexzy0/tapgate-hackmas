@@ -3,10 +3,11 @@
  * WhatsApp agent concept, Agensi package, domain candidates, billing rails.
  * No provider is contacted here and no charge is created. */
 const PLANS=[
- {id:'free',commissionBps:1000,commissionPercent:10,name:'Free',priceUsd:0,priceNgn:0,monthlyCredits:50,appLimit:3,voice:true,image:false,logo:true,screenshot:false,memo:false,whatsapp:false,customDomain:false,export:true,tagline:'Try GENESIS and ship your first living apps.'},
- {id:'personal',commissionBps:500,commissionPercent:5,name:'Personal',priceUsd:15,priceNgn:15000,monthlyCredits:500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:false,customDomain:true,export:true,highlight:true,tagline:'Unlimited personal software that remembers and evolves.'},
- {id:'pro',commissionBps:400,commissionPercent:4,name:'Pro',priceUsd:30,priceNgn:30000,monthlyCredits:1500,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Business-in-a-box: site, WhatsApp, payments and CRM.'},
- {id:'team',commissionBps:300,commissionPercent:3,name:'Team',priceUsd:99,priceNgn:99000,monthlyCredits:6000,appLimit:null,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Shared workspace, roles, approvals and audit history.'}];
+ {id:'free',commissionBps:0,commissionPercent:0,name:'Free',priceUsd:0,priceNgn:0,monthlyCredits:30,creditsOnce:true,appLimit:1,publishLimit:0,publish:false,bank:false,watermark:true,voice:true,image:false,logo:true,screenshot:false,memo:false,whatsapp:false,customDomain:false,export:false,tagline:'Taste GENESIS: one private draft with watermark. Publishing starts at Starter.'},
+ {id:'starter',commissionBps:800,commissionPercent:8,name:'Starter',priceUsd:5,priceNgn:5000,monthlyCredits:200,appLimit:3,publishLimit:1,publish:true,bank:true,watermark:false,voice:true,image:false,logo:true,screenshot:false,memo:false,whatsapp:false,customDomain:false,export:true,highlight:true,tagline:'Go live: publish one app, connect your bank and get paid.'},
+ {id:'personal',commissionBps:500,commissionPercent:5,name:'Personal',priceUsd:15,priceNgn:15000,monthlyCredits:500,appLimit:10,publishLimit:3,publish:true,bank:true,watermark:false,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:false,customDomain:true,export:true,tagline:'Publish 3 apps on your own domain with lower commission.'},
+ {id:'pro',commissionBps:400,commissionPercent:4,name:'Pro',priceUsd:30,priceNgn:30000,monthlyCredits:1500,appLimit:25,publishLimit:10,publish:true,bank:true,watermark:false,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Business-in-a-box: 10 published apps, WhatsApp, payments and CRM.'},
+ {id:'team',commissionBps:300,commissionPercent:3,name:'Team',priceUsd:99,priceNgn:99000,monthlyCredits:6000,appLimit:null,publishLimit:null,publish:true,bank:true,watermark:false,voice:true,image:true,logo:true,screenshot:true,memo:true,whatsapp:true,customDomain:true,export:true,tagline:'Unlimited published apps, shared workspace, roles and audit history.'}];
 const CREDIT_COSTS={generate:10,evolve:2,voiceMinute:1,image:5,logo:8,screenshot:15,memo:10,whatsappDraft:2,businessBox:25,export:0,publish:0};
 const CREDIT_PACKS=[
  {id:'starter',credits:250,priceUsd:5,priceNgn:5000},
@@ -32,7 +33,7 @@ const HELP=[
  {step:2,title:'Watch it build',body:'GENESIS creates the app or website, its pages, logo, records and memory in seconds.'},
  {step:3,title:'Edit without code',body:'Change words, colours, images, logo, pages and products in the visual editor, or just tell GENESIS what to change.'},
  {step:4,title:'Use credits for power tools',body:'Images, logos, screenshot recreation and WhatsApp drafts use credits. Your balance and every charge are shown before you spend.'},
- {step:5,title:'Publish and get paid',body:'Publish a public link, connect your own domain, and connect Paystack so customer money reaches your account.'},
+ {step:5,title:'Publish and get paid',body:'Free is a private watermarked taste. Starter ($5/mo) publishes one app and connects your bank; Personal adds your own domain.'},
  {step:6,title:'Approve before anything leaves',body:'Messages, sharing and external actions stay locked until you tap approve. Export your code and data any time.'}];
 const DOMAIN_CANDIDATES=['genesisfactory.app','getgenesis.app','genesisbuild.app','trygenesis.app','genesissoftware.app','buildwithgenesis.com','genesisliving.app','mygenesis.app'];
 function planById(id){return PLANS.find(p=>p.id===id)||PLANS[0];}
@@ -42,40 +43,54 @@ function planLimits(lib){
   const b=ensureBilling(lib),plan=planById(b.plan);
   const feat=(id,label,included,unlock)=>({id,label,included:Boolean(included),unlock});
   return{planId:plan.id,planName:plan.name,balance:b.balance,
-    appLimit:plan.appLimit,monthlyCredits:plan.monthlyCredits,
+    appLimit:plan.appLimit,publishLimit:plan.publishLimit,monthlyCredits:plan.monthlyCredits,creditsOnce:Boolean(plan.creditsOnce),
     commissionPercent:plan.commissionPercent,
     features:[
-      feat('apps',plan.appLimit?plan.appLimit+' living apps':'Unlimited living apps',true,'Personal'),
-      feat('publish','Publish a free GENESIS link',true,'Free'),
-      feat('payments','Get paid to your own bank ('+plan.commissionPercent+'% GENESIS commission)',true,'Free'),
-      feat('customDomain','Your own custom domain',plan.customDomain,'Personal'),
-      feat('image','AI image + video generation',plan.image,'Personal'),
-      feat('screenshot','Screenshot / memo recreation',plan.screenshot,'Personal'),
-      feat('whatsapp','WhatsApp customer agent',plan.whatsapp,'Pro'),
+      feat('apps',(plan.appLimit?plan.appLimit:'Unlimited')+' draft app'+(plan.appLimit===1?'':'s')+' · '+(plan.creditsOnce?plan.monthlyCredits+' credits once, no monthly refill':plan.monthlyCredits+' credits/mo'),true,'Starter'),
+      feat('publish',plan.publish?('Publish '+(plan.publishLimit||'unlimited')+' app'+(plan.publishLimit===1?'':'s')+' on a GENESIS link'):'Publish a public link',plan.publish,'Starter $5/mo'),
+      feat('payments',plan.bank?('Connect bank + checkout ('+plan.commissionPercent+'% GENESIS commission)'):'Connect bank + checkout',plan.bank,'Starter $5/mo'),
+      feat('watermark',plan.watermark?'Preview has GENESIS watermark':'No watermark',!plan.watermark,'Starter $5/mo'),
+      feat('export','Export JSON / HTML / ZIP',plan.export,'Starter $5/mo'),
+      feat('customDomain','Your own custom domain / DNS',plan.customDomain,'Personal $15/mo'),
+      feat('image','AI image + video generation',plan.image,'Personal $15/mo'),
+      feat('screenshot','Screenshot / memo recreation',plan.screenshot,'Personal $15/mo'),
+      feat('whatsapp','WhatsApp customer agent',plan.whatsapp,'Pro $30/mo'),
     ],
     note:plan.id==='free'
-      ?'Free plan: 3 apps and 50 credits a month. Custom domain, AI images, screenshot recreation and the WhatsApp agent unlock when you subscribe.'
+      ?'Free is a taste only: 1 private draft, 30 credits once (no monthly refill), watermarked preview. You cannot publish, connect a bank, use a custom domain or export. Starter ($5/mo) unlocks publishing 1 app + bank checkout.'
       :'Your '+plan.name+' plan includes everything marked included below.'};
+}
+function requirePlan(lib,feature,actionLabel){
+  const plan=planById(ensureBilling(lib).plan);
+  if(plan[feature]) return plan;
+  const unlock={publish:'Starter ($5/mo or ₦5,000/mo)',bank:'Starter ($5/mo or ₦5,000/mo)',export:'Starter ($5/mo or ₦5,000/mo)',customDomain:'Personal ($15/mo)',whatsapp:'Pro ($30/mo)'}[feature]||'a paid plan';
+  const e=new Error((actionLabel||feature)+' needs '+unlock+' — your '+plan.name+' plan does not include it. Upgrade in Credits & plans.');
+  e.code='plan_required'; e.statusCode=402; throw e;
+}
+function requirePublish(lib,apps,appId){
+  const plan=requirePlan(lib,'publish','Publishing a public link');
+  const published=(apps||[]).filter(a=>a.shared&&a.id!==appId);
+  if(plan.publishLimit!=null&&published.length>=plan.publishLimit){
+    const e=new Error('Your '+plan.name+' plan can publish '+plan.publishLimit+' app'+(plan.publishLimit===1?'':'s')+' — unpublish one or upgrade in Credits & plans to publish more.');
+    e.code='publish_limit'; e.statusCode=402; throw e;
+  }
+  return plan;
 }
 function ensureBilling(lib){
   const period=new Date().toISOString().slice(0,7);
-  if(!lib.billing) lib.billing={plan:'free',balance:PLANS[0].monthlyCredits,ledger:[{action:'welcome',credits:PLANS[0].monthlyCredits,at:new Date().toISOString(),note:'Free monthly credits'}],period};
+  if(!lib.billing) lib.billing={plan:'free',balance:PLANS[0].monthlyCredits,ledger:[{action:'welcome',credits:PLANS[0].monthlyCredits,at:new Date().toISOString(),note:'Free taste credits — once, no monthly refill'}],period};
   const b=lib.billing;
   if(!Array.isArray(b.ledger)) b.ledger=[];
-  // Free monthly credits refresh each calendar month. Paid monthly credits
-  // are granted by the Paystack charge itself (initial + renewals), so a
-  // paid balance is never reset here — purchased packs survive too.
-  if(b.plan==='free'&&b.period!==period){
-    b.balance=PLANS[0].monthlyCredits;b.period=period;
-    b.ledger=[...b.ledger,{action:'free_monthly_credits',credits:PLANS[0].monthlyCredits,balance:b.balance,at:new Date().toISOString(),note:'Free monthly credits refreshed'}].slice(-100);
-  }
+  // Free credits are once-only (multi-account abuse defence is the publish
+  // gate; no monthly refill to farm). Paid credits come from Paystack.
+  if(b.plan==='free') b.period=period;
   return b;
 }
 function billingState(lib,geo){const b=ensureBilling(lib);const sub=b.subscription?{provider:'paystack',planId:b.subscription.planId||b.plan,status:b.subscription.status||null,subscriptionCode:b.subscription.subscriptionCode||null,nextPaymentDate:b.subscription.nextPaymentDate||null,lastPaidAt:b.subscription.lastPaidAt||null}:null;
   const g=geo&&geo.displayCurrency?geo:{country:null,nigeria:false,displayCurrency:'USD',displaySymbol:'$',cardOnly:true,channels:['card'],chargeCurrency:'NGN',note:'Prices in US dollars. Card payment only through Paystack — your card is charged the dollar equivalent and GENESIS settles in naira.'};
   const ng=g.displayCurrency==='NGN';
   const annotate=item=>({...item,displayCurrency:g.displayCurrency,displayPrice:ng?item.priceNgn:item.priceUsd,displayLabel:(ng?'₦'+item.priceNgn.toLocaleString():'$'+item.priceUsd)});
-  return{provider:'paystack',currency:'NGN',displayCurrency:g.displayCurrency,geo:g,cardOnly:true,channels:['card'],sellerCommission:{planId:b.plan,commissionBps:planById(b.plan).commissionBps,commissionPercent:planById(b.plan).commissionPercent,tiers:Object.fromEntries(PLANS.map(p=>[p.id,p.commissionPercent])),note:'Seller sales: Free 10% · Personal 5% · Pro 4% · Team 3% GENESIS commission; the seller keeps the rest via Paystack split.'},plan:annotate(planById(b.plan)),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS.map(annotate),creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS.map(annotate),period:b.period,subscription:sub,
+  return{provider:'paystack',currency:'NGN',displayCurrency:g.displayCurrency,geo:g,cardOnly:true,channels:['card'],sellerCommission:{planId:b.plan,commissionBps:planById(b.plan).commissionBps,commissionPercent:planById(b.plan).commissionPercent,tiers:Object.fromEntries(PLANS.map(p=>[p.id,p.commissionPercent])),note:'Seller sales: Starter 8% · Personal 5% · Pro 4% · Team 3% GENESIS commission; Free cannot sell. The seller keeps the rest via Paystack split.'},plan:annotate(planById(b.plan)),balance:b.balance,ledger:b.ledger.slice(-20).reverse(),plans:PLANS.map(annotate),creditCosts:CREDIT_COSTS,creditPacks:CREDIT_PACKS.map(annotate),period:b.period,subscription:sub,
     note:'Paystack only, card payment. '+g.note+' Credits are granted only after Paystack confirms payment.'};}
 function charge(lib,action){
   const b=ensureBilling(lib),plan=planById(b.plan),cost=CREDIT_COSTS[action]??0;
@@ -138,4 +153,4 @@ async function checkDomains(fetchImpl=global.fetch){
   }
   return out;
 }
-module.exports={BUSINESS_BOX,PLANS,CREDIT_COSTS,CREDIT_PACKS,TEMPLATES,HELP,DOMAIN_CANDIDATES,planById,ensureBilling,billingState,charge,generateImage,generateLogo,recreateFromReference,whatsappState,agensiPackage,billingRails,checkDomains,planLimits};
+module.exports={requirePlan,requirePublish,BUSINESS_BOX,PLANS,CREDIT_COSTS,CREDIT_PACKS,TEMPLATES,HELP,DOMAIN_CANDIDATES,planById,ensureBilling,billingState,charge,generateImage,generateLogo,recreateFromReference,whatsappState,agensiPackage,billingRails,checkDomains,planLimits};

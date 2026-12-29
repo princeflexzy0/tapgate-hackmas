@@ -199,7 +199,7 @@ function renderPublish(app){
   const open=$('openPublishUrl'); open.hidden=!pub||!url; if(url) open.href=url;
   $('publishHint').textContent=pub
     ?'Anyone with this link can open your app. Your editor and records stay private here.'
-    :'Only you can open this app right now. Publishing makes the link above live.';
+    :(window.__planLimits&&window.__planLimits.planId==='free'?'Free taste: private watermarked preview only. Starter ($5/mo) unlocks publishing this app.':'Only you can open this app right now. Publishing makes the link above live.');
   const toggle=$('publishToggle');
   toggle.disabled=publishBusy;
   toggle.className=(pub?'ghost':'primary')+' publish-toggle';
@@ -594,7 +594,7 @@ function renderSiteEditor(app){
   const st=app.site; st.theme=st.theme||{}; st.pages=st.pages||[];
   if(!st.pages.some(p=>(p.slug||p.id)===currentPage)) currentPage=(st.pages[0]&&(st.pages[0].slug||st.pages[0].id))||'home';
   $('previewSite').href=isPublic(app)?publicUrlFor(app):'#';
-  $('previewSite').textContent=isPublic(app)?'Preview live site':'Publish below to preview live';
+  $('previewSite').textContent=isPublic(app)?'Preview live site':(window.__planLimits&&window.__planLimits.planId==='free'?'Free preview · GENESIS watermark':'Publish below to preview live');
   const bm=brandMarkOf(st,app); st.brandMark=bm;
   const bmSelect=(id,options,value)=>`<select id="${id}" style="padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px;background:#ffe0b8">${options.map(([v,label])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
   const bmInput='padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px';
@@ -779,7 +779,7 @@ function renderScale(d){
     +'<p class="hint">'+esc(lim.note)+'</p><ul>'
     +lim.features.map(f=>'<li>'+(f.included?'✓ ':'🔒 ')+esc(f.label)+(f.included?'':' — unlocks on '+esc(f.unlock))+'</li>').join('')
     +'</ul></div>':'';
-  $('billingBody').innerHTML=limitsHtml+'<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>${esc(p.displayLabel||('$'+p.priceUsd))}/mo</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
+  $('billingBody').innerHTML=limitsHtml+'<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>${esc(p.displayLabel||('$'+p.priceUsd))}/mo</span><small>${p.creditsOnce?p.monthlyCredits+' credits once':p.monthlyCredits+' credits/mo'} · ${p.publishLimit===0?'no publishing':p.publishLimit?p.publishLimit+' published':'unlimited published'} · ${p.appLimit?p.appLimit+' drafts':'unlimited drafts'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
    +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ${esc(p.displayLabel||('$'+p.priceUsd))}</button>`).join('')+'</div>'
    +'<p class="hint billing-note" id="billingNote" role="status" aria-live="polite"></p>'
    +subLine
@@ -1030,9 +1030,9 @@ const DEMO_SCENES=[
  ['2 · Edit without code','Change words, colours, images and pages in the visual editor. Upload your own logo, preview it, tap Save logo — it shows in your nav, footer and browser tab.','visuals/help-onboarding-960.webp'],
  ['3 · Products & stock','Add products, prices and how many you have left. That is your inventory — visitors buy from your shop page and stock counts down.','visuals/crm-customers-960.webp'],
  ['4 · Connect your bank','Pick your bank and type your account number. We show your account name, you confirm, and customer money lands in your account. GENESIS keeps only its commission.','visuals/whatsapp-commerce-960.webp'],
- ['5 · Publish & share','Tap Publish for a free public link anyone can open. Paid plans can connect their own domain. Export everything any time — no lock-in.','visuals/hero-business-owner-960.webp'],
+ ['5 · Publish & share','Free is a private taste. Starter ($5/mo) publishes one app; Personal adds your own domain. Paid plans export everything.','visuals/hero-business-owner-960.webp'],
  ['6 · WhatsApp agent','Customers message your WhatsApp, GENESIS drafts the reply from your products and prices, and nothing sends until you tap approve.','visuals/whatsapp-commerce-960.webp'],
- ['7 · Plans & credits','Free: 3 apps, 50 credits a month. Subscribing unlocks custom domain, AI images, screenshot recreation and the WhatsApp agent. Costs are always shown before you spend.','visuals/help-onboarding-960.webp'],
+ ['7 · Plans & credits','Free: 1 draft, 30 credits once, watermark, no publishing. Starter $5/mo publishes 1 app + bank checkout. Personal adds domain; Pro adds WhatsApp.','visuals/help-onboarding-960.webp'],
 ];
 (function demoPlayer(){
   const stage=$('demoStage'); if(!stage)return;

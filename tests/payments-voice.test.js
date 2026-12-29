@@ -55,7 +55,7 @@ test('paymentStatus reports booleans only, without secret or commission values',
   assert.equal(serialised.includes(paystackEnv.PAYSTACK_SECRET_KEY), false);
   assert.equal(serialised.includes('750'), false);
 
-  // Commission tiers are built in (Free 10%, paid 5/4/3%) — no env needed.
+  // Commission tiers are built in (Starter 8%, Personal/Pro/Team 5/4/3%) — no env needed.
   const partial = paymentStatus({ PAYSTACK_SECRET_KEY: 'sk_test_partial' });
   assert.equal(partial.configured, true);
   assert.equal(partial.paystack.commissionConfigured, true);
@@ -133,9 +133,9 @@ test('createCheckout initializes a Paystack split transaction', async () => {
   assert.equal(result.authorizationUrl, result.checkoutUrl);
   assert.equal(result.reference, 'ref_123');
   assert.equal(result.accessCode, 'abc123');
-  assert.equal(result.commissionMinor, 50_000); // Free plan 10% of 500000
-  assert.equal(result.transactionCharge, 50_000);
-  assert.equal(result.sellerAmountMinor, 450_000);
+  assert.equal(result.commissionMinor, 40_000); // Starter default 8% of 500000
+  assert.equal(result.transactionCharge, 40_000);
+  assert.equal(result.sellerAmountMinor, 460_000);
   assert.equal(JSON.stringify(result).includes(paystackEnv.PAYSTACK_SECRET_KEY), false);
 
   assert.equal(calls.length, 1);
@@ -150,7 +150,7 @@ test('createCheckout initializes a Paystack split transaction', async () => {
   assert.equal(payload.currency, 'NGN');
   assert.equal(payload.callback_url, 'https://example.test/success');
   assert.equal(payload.subaccount, 'ACCT_seller_123');
-  assert.equal(payload.transaction_charge, 50_000);
+  assert.equal(payload.transaction_charge, 40_000);
   assert.equal(payload.metadata.product_name, 'Client Pipeline template');
   assert.equal(payload.metadata.cancel_url, 'https://example.test/cancel');
 });
