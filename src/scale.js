@@ -36,6 +36,27 @@ const HELP=[
  {step:6,title:'Approve before anything leaves',body:'Messages, sharing and external actions stay locked until you tap approve. Export your code and data any time.'}];
 const DOMAIN_CANDIDATES=['genesisfactory.app','getgenesis.app','genesisbuild.app','trygenesis.app','genesissoftware.app','buildwithgenesis.com','genesisliving.app','mygenesis.app'];
 function planById(id){return PLANS.find(p=>p.id===id)||PLANS[0];}
+/* Plain-English limits for the current plan (2026-12-29: non-subscribers
+   must see exactly what is limited and what paying unlocks). */
+function planLimits(lib){
+  const b=ensureBilling(lib),plan=planById(b.plan);
+  const feat=(id,label,included,unlock)=>({id,label,included:Boolean(included),unlock});
+  return{planId:plan.id,planName:plan.name,balance:b.balance,
+    appLimit:plan.appLimit,monthlyCredits:plan.monthlyCredits,
+    commissionPercent:plan.commissionPercent,
+    features:[
+      feat('apps',plan.appLimit?plan.appLimit+' living apps':'Unlimited living apps',true,'Personal'),
+      feat('publish','Publish a free GENESIS link',true,'Free'),
+      feat('payments','Get paid to your own bank ('+plan.commissionPercent+'% GENESIS commission)',true,'Free'),
+      feat('customDomain','Your own custom domain',plan.customDomain,'Personal'),
+      feat('image','AI image + video generation',plan.image,'Personal'),
+      feat('screenshot','Screenshot / memo recreation',plan.screenshot,'Personal'),
+      feat('whatsapp','WhatsApp customer agent',plan.whatsapp,'Pro'),
+    ],
+    note:plan.id==='free'
+      ?'Free plan: 3 apps and 50 credits a month. Custom domain, AI images, screenshot recreation and the WhatsApp agent unlock when you subscribe.'
+      :'Your '+plan.name+' plan includes everything marked included below.'};
+}
 function ensureBilling(lib){
   const period=new Date().toISOString().slice(0,7);
   if(!lib.billing) lib.billing={plan:'free',balance:PLANS[0].monthlyCredits,ledger:[{action:'welcome',credits:PLANS[0].monthlyCredits,at:new Date().toISOString(),note:'Free monthly credits'}],period};
@@ -93,7 +114,6 @@ function recreateFromReference({memo='',screenshotName='',notes=''}={}){
 function whatsappState(){
   const configured=Boolean(process.env.WHATSAPP_ACCESS_TOKEN&&process.env.WHATSAPP_PHONE_NUMBER_ID);
   return{configured,mode:configured?'configured':'setup_required',
-    envNames:['WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN'],
     concept:'Customer messages your WhatsApp business number → GENESIS answers from your app memory, drafts orders/replies, and waits for your approval before sending anything sensitive.',
     approvalGate:true};
 }
@@ -106,7 +126,7 @@ function agensiPackage(baseUrl=''){
 }
 function billingRails(){
   return[
-   {id:'paystack',label:'Paystack',regions:'Nigeria settlement in naira; international cards converted by the customer bank',envNames:['PAYSTACK_SECRET_KEY'],optionalEnvNames:['PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS'],configured:Boolean(process.env.PAYSTACK_SECRET_KEY)}];
+   {id:'paystack',label:'Paystack',regions:'Nigeria settlement in naira; international cards converted by the customer bank',configured:Boolean(process.env.PAYSTACK_SECRET_KEY)}];
 }
 async function checkDomains(fetchImpl=global.fetch){
   const out=[];
@@ -118,4 +138,4 @@ async function checkDomains(fetchImpl=global.fetch){
   }
   return out;
 }
-module.exports={BUSINESS_BOX,PLANS,CREDIT_COSTS,CREDIT_PACKS,TEMPLATES,HELP,DOMAIN_CANDIDATES,planById,ensureBilling,billingState,charge,generateImage,generateLogo,recreateFromReference,whatsappState,agensiPackage,billingRails,checkDomains};
+module.exports={BUSINESS_BOX,PLANS,CREDIT_COSTS,CREDIT_PACKS,TEMPLATES,HELP,DOMAIN_CANDIDATES,planById,ensureBilling,billingState,charge,generateImage,generateLogo,recreateFromReference,whatsappState,agensiPackage,billingRails,checkDomains,planLimits};

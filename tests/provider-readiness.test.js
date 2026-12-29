@@ -96,6 +96,7 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'genesis-test-'));
   process.env.STATE_FILE = path.join(tmp, 'state.json');
   Object.assign(process.env, FAKE);
+  process.env.GENESIS_ADMIN_EMAILS='owner@example.com';
   delete process.env.PINECONE_API_KEY;
   delete process.env.WORKOS_API_KEY;
   delete process.env.WORKOS_CLIENT_ID;
@@ -156,11 +157,10 @@ test('server exposes provider readiness + safe test endpoint without secrets', a
   assert.equal(result.checkoutDryRun.paystack.mode, 'test');
   assertNoSecrets(JSON.stringify(result));
 
-  // Workspace + landing carry the panel / honest provider copy.
+  // Workspace never shows providers/env internals to users (2026-12-29).
   const workspace = await (await fetch(`${base}/app`)).text();
-  assert.match(workspace, /id="providersPanel"/);
-  assert.match(workspace, /Run configuration test/);
-  assert.match(workspace, /never paste a key here/);
+  assert.doesNotMatch(workspace, /providersPanel|Connected services|environment variables/);
+  assert.match(workspace, /Watch GENESIS work/);
   const landing = await (await fetch(`${base}/`)).text();
   assert.doesNotMatch(landing, /id="providers"/); // providers hidden publicly
   assert.doesNotMatch(landing, /Deepgram|Pinecone/);

@@ -48,12 +48,12 @@
       <a href="#workspace" data-nav="workspace" class="active"><svg class="icon"><use href="#i-home"/></svg>Workspace</a>
       <a href="#library" data-nav="library"><svg class="icon"><use href="#i-grid"/></svg>My apps<b id="navAppCount" hidden></b></a>
       <a href="#stage" data-nav="stage"><svg class="icon"><use href="#i-sliders"/></svg>Editor</a>
-      <a href="#publishPanel" data-nav="publishPanel"><svg class="icon"><use href="#i-globe"/></svg>Publish</a>
+      <a href="#publishPanel" data-nav="publishPanel"><svg class="icon"><use href="#i-globe"/></svg>Publish &amp; get paid</a>
       <a href="#memoryCard" data-nav="memoryCard"><svg class="icon"><use href="#i-db"/></svg>Memory</a>
       <a href="#approvalsAnchor" data-nav="approvalsAnchor"><svg class="icon"><use href="#i-check-circle"/></svg>Approvals<b id="navApprovalCount" hidden></b></a>
       <a href="#scalePanel" data-nav="scalePanel"><svg class="icon"><use href="#i-spark"/></svg>Credits & tools</a>
       <a href="#whatsappPanel" data-nav="whatsappPanel"><svg class="icon"><use href="#i-chat"/></svg>WhatsApp</a>
-      <a href="#providersPanel" data-nav="providersPanel"><svg class="icon"><use href="#i-link"/></svg>Providers<b id="navProviderCount" hidden></b></a>
+      <a href="#demoPanel" data-nav="demoPanel"><svg class="icon"><use href="#i-play"/></svg>Watch demo</a>
     </nav>
     <div class="side-card">
       <svg class="icon"><use href="#i-shield"/></svg>
@@ -95,6 +95,12 @@
         <a class="ghost" href="/#pricing">See plans</a>
       </div>
     </section>
+    <nav class="jump-bar" aria-label="Workspace sections">
+      <a href="#composer">Create</a><a href="#library">My apps</a><a href="#stage">Editor</a>
+      <a href="#paymentsPanel">Get paid</a><a href="#publishPanel">Publish</a>
+      <a href="#approvalsAnchor">Approvals</a><a href="#scalePanel">Credits &amp; plans</a>
+      <a href="#whatsappPanel">WhatsApp</a><a href="#demoPanel">▶ Watch demo</a>
+    </nav>
     <section class="kpis" aria-label="Workspace summary">
       <article><b id="kpiApps">0</b><small>Living apps</small></article>
       <article><b id="kpiRecords">0</b><small>Records</small></article>
@@ -288,23 +294,21 @@
         </div>
       </div>
     </section>
-    <section class="panel providers-panel" id="providersPanel" hidden aria-labelledby="providersTitle">
-      <div class="panel-head">
-        <div><p class="section-label">Providers</p><h2 id="providersTitle">Connected services &amp; setup</h2></div>
-        <span class="publish-status" id="providersSummary"><i></i>Checking…</span>
-      </div>
-      <p class="panel-copy">What is configured on this deployment, what runs on fallback, and exactly which environment variables to set. Only configured / not-configured is shown — secret values are never sent to this page, and you should never paste a key here. Set keys in your deployment secret store, then refresh.</p>
-      <div class="providers-grid" id="providersGrid" aria-live="polite">
-        <div class="empty plain"><b>Loading provider status…</b></div>
-      </div>
-      <div class="providers-actions">
-        <button class="ghost small" id="providersRefresh" type="button">Refresh status</button>
-        <button class="primary small" id="providersTest" type="button">Run configuration test</button>
-        <span class="hint providers-note" id="providersNote" role="status" aria-live="polite">The test checks configuration only — it contacts no provider and creates no checkout or charge.</span>
-      </div>
-      <div id="providersTestResult"></div>
-    </section>
 
+    <section class="panel demo-panel" id="demoPanel" aria-labelledby="demoTitle">
+      <div class="panel-head"><div><p class="section-label">Demo</p><h2 id="demoTitle">Watch GENESIS work — 60 seconds</h2></div></div>
+      <p class="panel-copy">New here? Press play. This walkthrough shows every part of GENESIS in plain language: create, edit, add your logo and products, connect your bank, publish, and approve WhatsApp drafts.</p>
+      <div class="demo-player" id="demoPlayer">
+        <div class="demo-stage" id="demoStage" aria-live="polite"></div>
+        <div class="demo-controls">
+          <button class="primary small" id="demoPlay" type="button">▶ Play demo</button>
+          <button class="ghost small" id="demoVoice" type="button" aria-pressed="false">🔊 Voice on</button>
+          <span class="hint" id="demoChapter"></span>
+        </div>
+        <div class="demo-progress"><i id="demoBar"></i></div>
+        <div class="chips" id="demoChapters"></div>
+      </div>
+    </section>
   </main>
 </div>
 

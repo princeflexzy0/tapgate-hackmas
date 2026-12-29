@@ -410,11 +410,12 @@ test('renderSiteHtml: brand mark in nav/footer/login, favicon + og/twitter meta'
 test('editor: brand-mark controls with logo URL + upload exist in public/app.js', () => {
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   for (const id of ['bmPreview', 'bmInitials', 'bmStyle', 'bmShape', 'bmIcon',
-    'bmPrimary', 'bmAccent', 'bmForeground', 'bmLogoUrl', 'bmLogoUpload', 'bmLogoRemove']) {
+    'bmPrimary', 'bmAccent', 'bmForeground', 'bmLogoUrl', 'bmLogoUpload', 'bmLogoSave', 'bmLogoStatus']) {
     assert.ok(appJs.includes(id), `editor has #${id}`);
   }
   assert.match(appJs, /accept="image\/png,image\/jpeg,image\/webp,image\/gif"/);
-  assert.match(appJs, /readAsDataURL\(f\)/, 'logo upload uses the FileReader pattern');
+  assert.match(appJs, /Save logo/, 'explicit save-logo button');
+  assert.match(appJs, /downscale\(f,512/, 'logo downscaled before save');
   assert.match(appJs, /st\.brandMark=readBrandMark\(\)/, 'save persists the brand mark');
 });
 

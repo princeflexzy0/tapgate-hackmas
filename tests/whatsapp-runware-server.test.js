@@ -17,6 +17,7 @@ for (const name of [
 ]) delete process.env[name];
 process.env.WHATSAPP_VERIFY_TOKEN = 'test_verify_token';
 process.env.WHATSAPP_OWNER_EMAIL='owner@example.com';
+process.env.GENESIS_ADMIN_EMAILS='owner@example.com';
 for (const n of ['WORKOS_API_KEY','WORKOS_CLIENT_ID','WORKOS_CONNECTOR_URL']) delete process.env[n];
 let sessionCookie='';
 
@@ -50,17 +51,18 @@ test('GET /api/whatsapp + /api/runware report setup_required / fallback honestly
   assert.equal(wa.body.configured, false);
   assert.equal(wa.body.mode, 'setup_required');
   assert.equal(wa.body.approvalGate, true);
-  assert.deepEqual(wa.body.missing, ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID']);
+  assert.equal(wa.body.missing, undefined); // env names never shown to users
 
-  const rw = await call('GET', '/api/runware');
-  assert.equal(rw.status, 200);
-  assert.equal(rw.body.configured, false);
-  assert.equal(rw.body.mode, 'fallback');
-  assert.deepEqual(rw.body.envNames, ['RUNWARE_API_KEY', 'RUNWARE_IMAGE_MODEL', 'RUNWARE_VIDEO_MODEL']);
+  const rwGuest = await call('GET', '/api/runware');
+  assert.equal(rwGuest.status, 401); // provider internals are team-only
 
   const guestStatus = await call('GET', '/api/config/status');
   assert.equal(guestStatus.status, 401); // providers hidden from public
   await call('POST', '/api/auth/signin', { name:'Owner', email:'owner@example.com', password:'owner-password-1', mode:'sign-up' });
+  const rw = await call('GET', '/api/runware'); // owner is platform admin in this test
+  assert.equal(rw.status, 200);
+  assert.equal(rw.body.configured, false);
+  assert.equal(rw.body.mode, 'fallback');
   const status = await call('GET', '/api/config/status');
   assert.equal(status.body.whatsapp.mode, 'setup_required');
   assert.equal(status.body.runware.mode, 'fallback');
@@ -117,7 +119,7 @@ test('webhook POST classifies, records CRM, queues approval; approve labels setu
   assert.equal(approved.body.draft.status, 'approved');
   assert.equal(approved.body.send.status, 'setup_required');
   assert.equal(approved.body.send.sent, false);
-  assert.match(approved.body.note, /setup_required/);
+  assert.match(approved.body.note, /not switched on|nothing was sent/i);
 });
 
 test('whatsapp draft endpoint is plan-gated on the free plan', async () => {

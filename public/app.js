@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const ic=(n,c='')=>`<svg class="icon ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let apps=[],active=null,memory=null,pricing=[],query='',editingId=null;
-let providerState=null;
+
 let user=null; /* server session is authoritative; no client user key */
 const EXAMPLES=[
  'An ecommerce website for my fashion store with shop, product pages, pricing, login, privacy, contact and my phone number',
@@ -353,114 +353,17 @@ function renderMemory(){
     +group('Categories',memory.categories)+group('Places',memory.places);
 }
 
-/* ---------- Provider status / setup panel (booleans + labels only) ---------- */
-const FALLBACK_SETUP=[
- {id:'llm',label:'AI model (LLM)',purpose:'Designs app structure from your description',requiredEnv:['OPENAI_API_KEY','GEMINI_API_KEY','ANTHROPIC_API_KEY'],requiredNote:'Any one of these',optionalEnv:['GENESIS_LLM_PROVIDER','GENESIS_LLM_MODEL'],fallback:'Deterministic builder'},
- {id:'deepgram',label:'Deepgram voice',purpose:'Transcribes spoken app descriptions',requiredEnv:['DEEPGRAM_API_KEY'],optionalEnv:[],fallback:'Browser speech recognition'},
- {id:'pinecone',label:'Pinecone memory',purpose:'Finds similar past apps for context',requiredEnv:['PINECONE_API_KEY'],optionalEnv:['PINECONE_INDEX','PINECONE_HOST'],fallback:'Local cross-app memory only'},
- {id:'box',label:'Box archive',purpose:'Archives a copy of each generated app',requiredEnv:['BOX_CLIENT_ID','BOX_CLIENT_SECRET','BOX_ENTERPRISE_ID'],optionalEnv:['BOX_FOLDER_ID','BOX_ACCESS_TOKEN'],fallback:'Workspace store only'},
- {id:'workos',label:'WorkOS sign-in (optional)',purpose:'Optional SSO / magic-link sign-in alongside email + password accounts',requiredEnv:['WORKOS_API_KEY','WORKOS_CLIENT_ID'],optionalEnv:['WORKOS_REDIRECT_URI'],fallback:'Guest workspace — sign-in not verified'},
- {id:'paystack',label:'Paystack',purpose:'GENESIS subscriptions, credits and seller checkout — naira settlement, international cards converted by the customer bank',requiredEnv:['PAYSTACK_SECRET_KEY'],optionalEnv:['PAYSTACK_PLAN_PERSONAL','PAYSTACK_PLAN_PRO','PAYSTACK_PLAN_TEAM','GENESIS_COMMISSION_BPS'],fallback:'Checkout shows setup required'}];
-function providerShape(id){
-  if(!providerState) return null;
-  return id==='paystack'
-    ? (providerState.payments||{})[id]
-    : (providerState.providers||{})[id];
-}
-function paymentModeFor(id){
-  return (providerState&&providerState.paymentModes&&providerState.paymentModes[id])
-    || {mode:'unconfigured',testMode:false,label:'Not configured'};
-}
-function modeBadge(id){
-  if(id!=='paystack') return '';
-  const m=paymentModeFor(id);
-  const cls=m.mode==='test'?'is-test':m.mode==='live'?'is-live':m.mode==='unknown'?'is-unknown':'is-off';
-  return `<span class="mode-badge ${cls}">${esc(m.label)}</span>`;
-}
-function providerModeLine(id,shape){
-  if(!shape) return 'Status unavailable';
-  if(id==='llm') return shape.configured
-    ? `${esc(shape.provider||'llm')}${shape.model?' · '+esc(shape.model):''} · ${esc(shape.mode||'api')}`
-    : 'Deterministic fallback';
-  if(id==='paystack') return shape.configured?'Paystack key configured':'Paystack key missing';
-  return shape.configured?`Via ${esc(shape.mode||'api')}`:'Fallback active';
-}
-function renderProviders(){
-  const grid=$('providersGrid'); if(!grid) return;
-  const guide=(providerState&&providerState.providerSetup&&providerState.providerSetup.length)
-    ? providerState.providerSetup : FALLBACK_SETUP;
-  let ready=0;
-  grid.innerHTML=guide.map(g=>{
-    const shape=providerShape(g.id);
-    const configured=Boolean(shape&&shape.configured);
-    if(configured) ready++;
-    return `<article class="provider-card${configured?' is-ready':''}">
-      <div class="provider-head"><h3>${esc(g.label)}</h3>
-        <span class="provider-badge ${configured?'is-ready':'is-fallback'}"><i></i>${configured?'Configured':'Fallback'}</span></div>
-      <p class="provider-purpose">${esc(g.purpose||'')}</p>
-      <p class="provider-mode">${providerModeLine(g.id,shape)} ${modeBadge(g.id)}</p>
-      ${configured?'':`<p class="provider-fallback">Until set up: ${esc(g.fallback||'labelled fallback')}.</p>`}
-      <div class="provider-env"><span>${configured?'Set in deployment':'Set in deployment secret store'}${g.requiredNote?' · '+esc(g.requiredNote):''}</span>
-        <div>${(g.requiredEnv||[]).map(n=>`<code>${esc(n)}</code>`).join('')}
-        ${(g.optionalEnv||[]).map(n=>`<code class="optional" title="Optional">${esc(n)}</code>`).join('')}</div>
-      </div>
-    </article>`;
-  }).join('');
-  const total=guide.length;
-  const summary=$('providersSummary');
-  summary.className='publish-status'+(ready===total?' is-public':'');
-  summary.innerHTML=`<i></i>${ready} of ${total} configured`;
-  const nav=$('navProviderCount');
-  if(nav){ nav.textContent=ready+'/'+total; nav.hidden=false; }
-  const pill=$('syncPillText');
-  if(pill) pill.textContent=ready===total?'All providers ready':`${ready}/${total} providers · fallback on`;
-  const workos=$('workosLine');
-  if(workos){ const w=providerShape('workos');
-    workos.textContent='Email + password account · password stored only as a secure hash'; }
+/* Provider/env internals are never shown to users (2026-12-29).
+   Only plain product state: payments on/off + plan limits. */
+let paymentsConfigured=false;
+function setProviderState(d){ if(!d)return;
+  if(typeof d.paymentsConfigured==='boolean')paymentsConfigured=d.paymentsConfigured;
+  if(d.planLimits)window.__planLimits=d.planLimits;
   const payLine=$('payModeLine');
-  if(payLine){ const ps=paymentModeFor('paystack');
-    payLine.textContent=`Paystack only · ${ps.label}.`; }
+  if(payLine)payLine.textContent=paymentsConfigured
+    ?'Card payment is on. Connect your bank below and customer money lands in your account.'
+    :'Card payment is being switched on — you can publish now and connect your bank when it opens.';
 }
-function setProviderState(d){
-  if(!d) return;
-  providerState={providers:d.providers||d.connectors||(providerState&&providerState.providers),
-    payments:d.payments||(providerState&&providerState.payments),
-    paymentModes:d.paymentModes||(providerState&&providerState.paymentModes),
-    providerSetup:d.providerSetup||(providerState&&providerState.providerSetup),
-    readiness:d.readiness||(providerState&&providerState.readiness)};
-  renderProviders();
-}
-async function refreshProviders(){
-  const btn=$('providersRefresh'); if(btn) btn.disabled=true;
-  try{ setProviderState(await api('/api/config/status'));
-    $('providersNote').textContent='Status refreshed. Only configured / not-configured is shown — never secret values.';
-    if(active&&typeof renderPayments==='function') renderPayments(active);
-  }catch(e){ $('providersNote').textContent=e.message; }
-  finally{ if(btn) btn.disabled=false; }
-}
-async function runProviderTest(){
-  const btn=$('providersTest'); btn.disabled=true; btn.textContent='Testing…';
-  $('providersNote').textContent='Running configuration test (no provider is contacted)…';
-  try{
-    const d=await api('/api/providers/test',{});
-    setProviderState(d);
-    const dry=d.checkoutDryRun||{};
-    const dryLine=(name,r)=>r?`<li><b>${name} checkout dry-run:</b> ${esc(r.label)}`
-      +(r.commissionMinor!==null&&r.commissionMinor!==undefined
-        ? ` Commission on ${(r.amountMinor/100).toLocaleString()} ${esc(r.currency)} would be ${(r.commissionMinor/100).toLocaleString()} ${esc(r.currency)}.`:'')
-      +'</li>':'';
-    $('providersTestResult').innerHTML=`<div class="provider-test">
-      <p><b>${esc((d.readiness&&d.readiness.label)||'Configuration test complete')}.</b> ${esc(d.note||'')}</p>
-      <ul>${(d.checks||[]).map(c=>`<li class="${c.configured?'ok':'warn'}">${ic(c.configured?'check-circle':'bell','sm')}<span><b>${esc(c.label)}:</b> ${esc(c.note)}${c.modeLabel?' · '+esc(c.modeLabel):''}</span></li>`).join('')}
-      ${dryLine('Paystack',dry.paystack)}</ul></div>`;
-    $('providersNote').textContent='Test complete — configuration only, nothing was charged or sent.';
-  }catch(e){ $('providersNote').textContent=e.message; }
-  finally{ btn.disabled=false; btn.textContent='Run configuration test'; }
-}
-if($('providersRefresh')) $('providersRefresh').onclick=refreshProviders;
-if($('providersTest')) $('providersTest').onclick=runProviderTest;
-renderProviders();
-
 function renderDashboard(){
   const records=apps.reduce((n,a)=>n+(a.records||[]).length,0);
   const approvals=apps.flatMap(a=>(a.pendingActions||[]).filter(p=>p.status==='awaiting_approval').map(p=>({...p,appTitle:a.title})));
@@ -620,7 +523,7 @@ function setNav(id){document.querySelectorAll('[data-nav]').forEach(a=>a.classLi
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',()=>setNav(a.dataset.nav)));
 const spy=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.target.hidden&&window.scrollY>240)setNav(e.target.id);});},
   {rootMargin:'-20% 0px -65% 0px'});
-['library','stage','publishPanel','memoryCard','approvalsAnchor','providersPanel'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
+['library','stage','publishPanel','memoryCard','approvalsAnchor','demoPanel'].forEach(id=>{const el=$(id);if(el)spy.observe(el);});
 window.addEventListener('scroll',()=>{if(window.scrollY<240)setNav('workspace');},{passive:true});
 renderAuth(); renderDashboard();
 (async()=>{ try{ await loadState(); await verifyBillingReturn(); const q=new URLSearchParams(location.search); const want=q.get('auth'); const plan=q.get('plan');
@@ -697,7 +600,7 @@ function renderSiteEditor(app){
   const bmInput='padding:10px;border:1px solid #d9dce6;border-radius:10px;font-size:16px';
   $('themeRow').innerHTML=`
     <label>Brand name<br><input id="brandName" value="${esc(st.brand||app.title)}" style="${bmInput}"></label>
-    <label>Phone<br><input id="brandPhone" value="${esc(st.phone||'')}" placeholder="+234…" style="${bmInput}"></label>
+    <label>Phone (shows in your site footer, contact page &amp; WhatsApp button)<br><input id="brandPhone" value="${esc(st.phone||'')}" placeholder="+234…" style="${bmInput}"></label>
     <label>Main colour<br><input type="color" id="themeAccent" value="${esc(bmColour(st.theme.accent,app.accent||'#5e6ad2'))}"></label>
     <label>Background<br><input type="color" id="themeBg" value="${esc(bmColour(st.theme.bg||st.theme.background,'#ffffff'))}"></label>
     <label>Text colour<br><input type="color" id="themeInk" value="${esc(bmColour(st.theme.ink||st.theme.text,'#111827'))}"></label>
@@ -721,8 +624,10 @@ function renderSiteEditor(app){
       <div class="row wrap" style="margin-top:12px;align-items:end">
         <label style="flex:1;min-width:220px">Logo image URL (optional — replaces initials)<br>
           <input id="bmLogoUrl" placeholder="https://…/logo.png" value="${esc(bm.logoUrl.startsWith('data:')?'':bm.logoUrl)}" style="${bmInput};width:100%;box-sizing:border-box"></label>
-        <label>Upload logo<br><input type="file" id="bmLogoUpload" accept="image/png,image/jpeg,image/webp,image/gif" style="font-size:14px"></label>
+        <label>Upload your logo<br><input type="file" id="bmLogoUpload" accept="image/png,image/jpeg,image/webp,image/gif" style="font-size:14px"></label>
+        <button class="primary small" id="bmLogoSave" type="button">Save logo</button>
         ${bm.logoUrl?'<button class="ghost small" id="bmLogoRemove" type="button">Remove logo image</button>':''}
+        <span class="hint" id="bmLogoStatus" role="status">${bm.logoUrl?'Your logo is saved — it shows in your site nav, footer and browser tab.':'Pick an image, check the preview on the left, then tap Save logo.'}</span>
       </div>
       ${bm.logoUrl.startsWith('data:')?'<p class="hint">Your uploaded logo image is in use. Paste a URL and Save to replace it, or remove it to go back to initials.</p>':''}
     </div>`;
@@ -736,14 +641,29 @@ function renderSiteEditor(app){
   const refreshBmPreview=()=>{ $('bmPreview').innerHTML=brandMarkPreview(readBrandMark()); };
   ['bmInitials','bmStyle','bmShape','bmIcon','bmPrimary','bmAccent','bmForeground','bmLogoUrl']
     .forEach(id=>{ $(id).addEventListener('input',refreshBmPreview); $(id).addEventListener('change',refreshBmPreview); });
+  let pendingLogo=null;
+  const downscale=(file,max,cb)=>{ const img=new Image(); const url=URL.createObjectURL(file);
+    img.onload=()=>{ const scale=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(img.width*scale)); c.height=Math.max(1,Math.round(img.height*scale));
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+      cb(c.toDataURL(file.type==='image/png'?'image/png':'image/jpeg',0.9)); };
+    img.onerror=()=>{ const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsDataURL(file); };
+    img.src=url; };
   $('bmLogoUpload').onchange=()=>{
     const f=$('bmLogoUpload').files[0]; if(!f)return;
-    if(!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)){ $('siteNote').textContent='Logo must be a PNG, JPG, WebP or GIF image.'; return; }
-    if(f.size>1500000){ $('siteNote').textContent='That logo is too large — please use an image under 1.5 MB.'; return; }
-    const r=new FileReader();
-    r.onload=()=>{ st.brandMark=readBrandMark(r.result); st.logoUrl=r.result;
-      saveSite('Logo uploaded').then(()=>renderSiteEditor(active)); };
-    r.readAsDataURL(f); };
+    if(!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)){ $('bmLogoStatus').textContent='Logo must be a PNG, JPG, WebP or GIF image.'; return; }
+    $('bmLogoStatus').textContent='Preparing your logo…';
+    downscale(f,512,dataUrl=>{ pendingLogo=dataUrl;
+      $('bmPreview').innerHTML=brandMarkPreview(readBrandMark(dataUrl));
+      $('bmLogoStatus').textContent='Logo picked — that is how it will look. Tap Save logo to keep it.'; }); };
+  $('bmLogoSave').onclick=()=>{
+    const url=$('bmLogoUrl').value.trim();
+    if(!pendingLogo&&!url&&!bm.logoUrl){ $('bmLogoStatus').textContent='Pick a logo image first, then tap Save logo.'; return; }
+    st.brandMark=readBrandMark(pendingLogo||undefined); st.logoUrl=st.brandMark.logoUrl;
+    $('bmLogoStatus').textContent='Saving logo…';
+    saveSite('Logo saved').then(()=>{ renderSiteEditor(active);
+      const n=$('bmLogoStatus'); if(n)n.textContent='Logo saved ✓ It now shows in your site nav, footer and browser tab.'; }); };
   if($('bmLogoRemove')) $('bmLogoRemove').onclick=()=>{
     st.brandMark=readBrandMark(''); st.logoUrl='';
     saveSite('Logo image removed — back to initials').then(()=>renderSiteEditor(active)); };
@@ -760,11 +680,11 @@ function renderSiteEditor(app){
   document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{currentPage=b.dataset.page;renderSiteEditor(active);});
   const page=st.pages.find(p=>(p.slug||p.id)===currentPage)||st.pages[0];
   $('sectionList').innerHTML=(page.sections||[]).map((sec,i)=>`
-    <div class="section-card"><b>${esc(sec.type||'section')}</b>
+    <div class="section-card"><b>${esc({hero:'Top banner',features:'Feature list',products:'Products',pricing:'Pricing plans',testimonials:'Customer reviews',faq:'Questions & answers',cta:'Call-to-action banner',text:'Text block',form:'Form',gallery:'Photo gallery'}[sec.type]||sec.type||'Section')}</b> <span class="hint">— shows on your ${esc(page.nav||page.title||'page')} page</span>
       ${sec.image?`<img src="${esc(sec.image)}" alt="">`:''}
-      <label>Heading</label><input data-sec="${i}" data-k="heading" value="${esc(sec.heading||sec.title||'')}">
-      <label>Text</label><textarea rows="3" data-sec="${i}" data-k="body">${esc(sec.body||sec.subheading||sec.text||'')}</textarea>
-      <label>Button text</label><input data-sec="${i}" data-k="cta" value="${esc(sec.cta||sec.ctaText||'')}">
+      <label>Heading (big words visitors read first)</label><input data-sec="${i}" data-k="heading" value="${esc(sec.heading||sec.title||'')}">
+      <label>Text under the heading</label><textarea rows="3" data-sec="${i}" data-k="body">${esc(sec.body||sec.subheading||sec.text||'')}</textarea>
+      <label>Button words</label><input data-sec="${i}" data-k="cta" value="${esc(sec.cta||sec.ctaText||'')}">
       <label>Image URL (paste your own or pick below)</label><input data-sec="${i}" data-k="image" value="${esc(sec.image||'')}">
       <div class="image-row">${IMAGE_CHOICES.map(u=>`<button data-img="${i}" data-url="${u}" class="${sec.image===u?'on':''}"><img src="${u}" alt=""></button>`).join('')}</div>
       <label>Upload image</label><input type="file" accept="image/*" data-upload="${i}">
@@ -780,36 +700,72 @@ function renderSiteEditor(app){
   document.querySelectorAll('[data-delsec]').forEach(b=>b.onclick=()=>{ page.sections.splice(+b.dataset.delsec,1); saveSite('Section deleted').then(()=>renderSiteEditor(active)); });
   document.querySelectorAll('[data-img]').forEach(b=>b.onclick=()=>{ page.sections[+b.dataset.img].image=b.dataset.url; saveSite('Image changed').then(()=>renderSiteEditor(active)); });
   document.querySelectorAll('[data-upload]').forEach(inp=>inp.onchange=()=>{
-    const f=inp.files[0]; if(!f)return; const r=new FileReader();
-    r.onload=()=>{ page.sections[+inp.dataset.upload].image=r.result; saveSite('Image uploaded').then(()=>renderSiteEditor(active)); };
-    r.readAsDataURL(f); });
+    const f=inp.files[0]; if(!f)return;
+    downscale(f,1200,dataUrl=>{ page.sections[+inp.dataset.upload].image=dataUrl;
+      saveSite('Image uploaded').then(()=>renderSiteEditor(active)); }); });
   $('addSection').onclick=()=>{ page.sections.push({id:'s'+Date.now(),type:'text',heading:'New section',body:'Tell your story here.',image:IMAGE_CHOICES[1]}); saveSite('Section added').then(()=>renderSiteEditor(active)); };
   $('delPage').onclick=()=>{ if(st.pages.length<=1)return; st.pages=st.pages.filter(p=>p!==page); currentPage=st.pages[0].slug||st.pages[0].id; saveSite('Page deleted').then(()=>renderSiteEditor(active)); };
   // Products
   const prods=st.products||[];
-  $('productEditor').innerHTML=prods.length?`<h3 style="margin:20px 0 10px">Products & prices</h3>`+prods.map((pr,i)=>`
+  $('productEditor').innerHTML=prods.length?`<h3 style="margin:20px 0 10px">Products, prices &amp; stock (your inventory)</h3><p class="hint">These are the items visitors buy on your shop page. Stock = how many you have left; 0 shows as sold out.</p>`+prods.map((pr,i)=>`
     <div class="section-card"><label>Product name</label><input data-prod="${i}" data-k="name" value="${esc(pr.name||pr.title||'')}">
-    <label>Price</label><input data-prod="${i}" data-k="price" type="number" step="0.01" value="${esc(pr.price??'')}">
+    <label>Price (₦)</label><input data-prod="${i}" data-k="price" type="number" step="0.01" value="${esc(pr.price??'')}">
+    <label>Stock left (inventory)</label><input data-prod="${i}" data-k="stock" type="number" min="0" step="1" value="${esc(pr.stock??'')}" placeholder="e.g. 14">
     <label>Image URL</label><input data-prod="${i}" data-k="image" value="${esc(pr.image||'')}">
     <div class="row" style="margin-top:10px"><button class="primary small" data-saveprod="${i}">Save product</button></div></div>`).join(''):'';
   document.querySelectorAll('[data-saveprod]').forEach(b=>b.onclick=()=>{
     const i=+b.dataset.saveprod;
-    document.querySelectorAll(`[data-prod="${i}"]`).forEach(inp=>{ prods[i][inp.dataset.k]=inp.dataset.k==='price'?Number(inp.value):inp.value; });
+    document.querySelectorAll(`[data-prod="${i}"]`).forEach(inp=>{ prods[i][inp.dataset.k]=(inp.dataset.k==='price'||inp.dataset.k==='stock')?Number(inp.value):inp.value; });
     saveSite('Product updated'); });
   renderPayments(app);
 }
 function renderPayments(app){
   const pay=app.payments||(app.payments={provider:'paystack',currency:'NGN'});
   pay.provider='paystack'; pay.currency='NGN';
+  const connected=Boolean(pay.paystackSubaccount);
+  const plan=(window.__scale&&window.__scale.billing&&window.__scale.billing.plan)||{name:'Free',commissionPercent:10};
   $('payGrid').innerHTML=`
-   <div class="pay-card"><h3>Paystack <span class="setup-badge">Paystack only</span> ${modeBadge('paystack')}</h3>
-    <p class="hint">${providerShape('paystack')&&providerShape('paystack').configured?'Platform Paystack key is configured.':'Platform Paystack key is not configured yet — checkout will show setup required until PAYSTACK_SECRET_KEY is set in the deployment.'}</p>
-    <p class="hint">Your Paystack subaccount receives the money in naira. International/dollar cards are converted by the customer bank. GENESIS commission per sale by your plan — Free 10% · Personal 5% · Pro 4% · Team 3% — you keep the rest via automatic split.</p>
-    <label>Subaccount code</label><input id="paySub" placeholder="ACCT_xxxxxxxx" value="${esc(pay.paystackSubaccount||'')}">
-    <label>Currency</label><select id="payCur"><option selected>NGN</option></select>
-    <button class="primary small" id="savePaystack" style="margin-top:10px">Use Paystack</button></div>`;
-  $('savePaystack').onclick=()=>{ pay.provider='paystack'; pay.paystackSubaccount=$('paySub').value.trim(); pay.currency='NGN';
-    saveSite('Paystack connected').then(()=>$('payNote').textContent='Paystack saved. '+paymentModeFor('paystack').label+'. '+(providerShape('paystack')&&providerShape('paystack').configured?'Checkout routes money to your subaccount.':'Platform key still missing — checkout shows setup required until it is set.')); };
+   <div class="pay-card"><h3>Get paid to your own bank</h3>
+    ${connected?`<p class="hint"><b>✓ Bank connected:</b> ${esc(pay.accountName||pay.businessName||'Your account')}
+      ${pay.bankName?'· '+esc(pay.bankName):''}${pay.accountLast4?' · account ending '+esc(pay.accountLast4):''}</p>
+    <p class="hint">When a customer pays, the money lands in that bank account in naira.
+      GENESIS keeps ${esc(pay.commissionPercent??plan.commissionPercent??10)}% commission on your plan — you keep the rest, split automatically. Dollar cards are converted by the customer's bank.</p>
+    <button class="ghost small" id="bankChange" type="button">Use a different bank account</button>`
+    :`<p class="hint">No codes to copy, nothing technical. Pick your bank, type your account number,
+      we show you the account name to confirm, and customer money starts landing in your account.
+      GENESIS keeps ${esc(plan.commissionPercent??10)}% per sale on your ${esc(plan.name)} plan — you keep the rest.</p>
+    <label>Business name</label><input id="bankBiz" value="${esc((app.site&&app.site.brand)||app.title||'')}" autocomplete="organization">
+    <label>Your bank</label><select id="bankCode"><option value="">Loading banks…</option></select>
+    <label>Account number (10 digits)</label>
+    <input id="bankAcct" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="0123456789">
+    <div id="bankConfirm"></div>
+    <button class="primary small" id="bankResolve" type="button" style="margin-top:10px">Check my account</button>`}
+   </div>`;
+  if(connected){ const b=$('bankChange'); if(b)b.onclick=()=>{ pay.paystackSubaccount=''; renderPayments(app); }; return; }
+  api('/api/genesis/banks').then(d=>{ const sel=$('bankCode'); if(!sel)return;
+    sel.innerHTML='<option value="">Choose your bank</option>'+(d.banks||[])
+      .map(b=>`<option value="${esc(b.code)}">${esc(b.name)}</option>`).join('');
+  }).catch(()=>{ const sel=$('bankCode'); if(sel)sel.innerHTML='<option value="">Banks unavailable — refresh</option>'; });
+  $('bankResolve').onclick=async()=>{
+    const bankCode=$('bankCode').value, accountNumber=$('bankAcct').value.replace(/\D/g,'');
+    const bankName=$('bankCode').selectedOptions[0]?.textContent||'';
+    const box=$('bankConfirm');
+    if(!bankCode){ box.innerHTML='<p class="hint">Choose your bank first.</p>'; return; }
+    if(accountNumber.length!==10){ box.innerHTML='<p class="hint">Account number must be 10 digits.</p>'; return; }
+    box.innerHTML='<p class="hint">Checking with your bank…</p>';
+    try{ const d=await api('/api/genesis/bank/resolve',{bankCode,accountNumber});
+      box.innerHTML=`<div class="bank-confirm"><p>Account name: <b>${esc(d.accountName)}</b><br>
+        ${esc(bankName)} · ending ${esc(d.accountLast4)}</p>
+        <p class="hint">Is this you? Money from your customers will land in this account.</p>
+        <button class="primary small" id="bankConnect" type="button">Yes — connect this bank</button></div>`;
+      $('bankConnect').onclick=async()=>{ $('bankConnect').disabled=true;
+        box.innerHTML='<p class="hint">Connecting your bank…</p>';
+        try{ const out=await api('/api/genesis/bank/connect',{appId:app.id,bankCode,bankName,
+            accountNumber,businessName:$('bankBiz').value});
+          apps=out.apps; active=out.app; $('payNote').textContent=out.note||'Bank connected ✓';
+          renderPayments(active);
+        }catch(e){ box.innerHTML='<p class="hint">'+esc(e.message)+'</p>'; } };
+    }catch(e){ box.innerHTML='<p class="hint">'+esc(e.message)+'</p>'; } };
 }
 
 /* ---------- Scale: credits, templates, tools, help ---------- */
@@ -818,7 +774,12 @@ function renderScale(d){
   const b=d.billing; const sub=b.subscription;
   $('creditPill').innerHTML='<i></i>'+esc(b.plan.name)+' · '+b.balance+' credits';
   const subLine=sub?`<p class="hint"><b>Paystack subscription:</b> ${esc(sub.status||'active')}${sub.nextPaymentDate?' · next payment '+esc(String(sub.nextPaymentDate).slice(0,10)):''}${sub.status==='active'||sub.status==='past_due'?' <button class="ghost small" id="cancelSub" type="button">Cancel auto-renewal</button>':''}</p>`:'';
-  $('billingBody').innerHTML='<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>${esc(p.displayLabel||('$'+p.priceUsd))}/mo</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
+  const lim=window.__planLimits;
+  const limitsHtml=lim?'<div class="plan-limits"><b>Your '+esc(lim.planName)+' plan — what is included and what is limited</b>'
+    +'<p class="hint">'+esc(lim.note)+'</p><ul>'
+    +lim.features.map(f=>'<li>'+(f.included?'✓ ':'🔒 ')+esc(f.label)+(f.included?'':' — unlocks on '+esc(f.unlock))+'</li>').join('')
+    +'</ul></div>':'';
+  $('billingBody').innerHTML=limitsHtml+'<div class="plan-grid">'+b.plans.map(p=>`<article class="plan-mini${p.id===b.plan.id?' current':''}"><b>${esc(p.name)}</b><span>${esc(p.displayLabel||('$'+p.priceUsd))}/mo</span><small>${p.monthlyCredits} credits/mo · ${p.appLimit?p.appLimit+' apps':'Unlimited apps'}${p.whatsapp?' · WhatsApp':''}${p.screenshot?' · Screenshot recreation':''}</small><button class="ghost small" data-plan="${p.id}" type="button" ${p.id===b.plan.id?'disabled':''}>${p.id===b.plan.id?'Current plan':'Choose '+esc(p.name)}</button></article>`).join('')+'</div>'
    +'<div class="pack-row">'+b.creditPacks.map(p=>`<button class="chip" data-pack="${p.id}" type="button">+${p.credits} credits · ${esc(p.displayLabel||('$'+p.priceUsd))}</button>`).join('')+'</div>'
    +'<p class="hint billing-note" id="billingNote" role="status" aria-live="polite"></p>'
    +subLine
@@ -831,7 +792,7 @@ function renderScale(d){
   $('templateGrid').innerHTML=(d.templates||[]).map(t=>`<button class="template-card" data-template="${esc(t.id)}" type="button"><small>${esc(t.category)} · ${t.cost} credits</small><b>${esc(t.name)}</b><span>${esc(t.prompt)}</span></button>`).join('');
   document.querySelectorAll('[data-template]').forEach(btn=>btn.onclick=()=>{const t=(window.__scale.templates||[]).find(x=>x.id===btn.dataset.template);if(t){$('prompt').value=t.prompt;$('composer').scrollIntoView({behavior:'smooth'});$('prompt').focus();}});
   $('helpGrid').innerHTML=(d.help||[]).map(h=>`<article class="help-card"><b>${h.step}. ${esc(h.title)}</b><p>${esc(h.body)}</p></article>`).join('');
-  if(d.whatsapp)$('whatsappLine').textContent=d.whatsapp.concept+' Status: '+(d.whatsapp.configured?'configured':'setup required ('+d.whatsapp.envNames.join(', ')+')');
+  if(d.whatsapp)$('whatsappLine').textContent=d.whatsapp.concept+' '+(d.whatsapp.configured?'Your WhatsApp agent is on.':'Drafts work now; sending switches on with Pro.');
 }
 
 function billingNote(msg,scroll){
@@ -915,8 +876,6 @@ function applyGating(){
   document.body.classList.toggle('guest',guest);
   document.body.classList.toggle('signed-in',!guest);
   const banner=$('guestBanner'); if(banner)banner.hidden=!guest;
-  const prov=$('providersPanel'); if(prov)prov.hidden=guest;
-  document.querySelectorAll('[data-nav="providersPanel"]').forEach(a=>{a.hidden=guest;});
   const sub=$('workspaceSub');
   if(sub)sub.textContent=guest
     ?'Public demo — create a living app now. Sign in to publish, get paid, connect WhatsApp and keep your private workspace.'
@@ -1064,3 +1023,37 @@ renderDashboard=function(){ _renderDashboard();
     const pill=$('syncPillText'); if(pill)pill.textContent='Public demo';
   } };
 renderDashboard();
+
+/* ---------- 60-second demo walkthrough (animated, captioned, optional voice) ---------- */
+const DEMO_SCENES=[
+ ['1 · Say what you need','Type or speak one sentence: “A store for my fashion brand with prices and my phone number.” GENESIS builds the whole thing — pages, colours, logo, products.','visuals/hero-business-owner-960.webp'],
+ ['2 · Edit without code','Change words, colours, images and pages in the visual editor. Upload your own logo, preview it, tap Save logo — it shows in your nav, footer and browser tab.','visuals/help-onboarding-960.webp'],
+ ['3 · Products & stock','Add products, prices and how many you have left. That is your inventory — visitors buy from your shop page and stock counts down.','visuals/crm-customers-960.webp'],
+ ['4 · Connect your bank','Pick your bank and type your account number. We show your account name, you confirm, and customer money lands in your account. GENESIS keeps only its commission.','visuals/whatsapp-commerce-960.webp'],
+ ['5 · Publish & share','Tap Publish for a free public link anyone can open. Paid plans can connect their own domain. Export everything any time — no lock-in.','visuals/hero-business-owner-960.webp'],
+ ['6 · WhatsApp agent','Customers message your WhatsApp, GENESIS drafts the reply from your products and prices, and nothing sends until you tap approve.','visuals/whatsapp-commerce-960.webp'],
+ ['7 · Plans & credits','Free: 3 apps, 50 credits a month. Subscribing unlocks custom domain, AI images, screenshot recreation and the WhatsApp agent. Costs are always shown before you spend.','visuals/help-onboarding-960.webp'],
+];
+(function demoPlayer(){
+  const stage=$('demoStage'); if(!stage)return;
+  let i=0,timer=null,playing=false,voice=false;
+  const render=()=>{ const [t,b,img]=DEMO_SCENES[i];
+    stage.innerHTML=`<img src="${img}" alt=""><div class="demo-caption"><b>${esc(t)}</b><p>${esc(b)}</p></div>`;
+    $('demoChapter').textContent=(i+1)+' / '+DEMO_SCENES.length;
+    $('demoBar').style.width=((i+1)/DEMO_SCENES.length*100)+'%';
+    document.querySelectorAll('#demoChapters button').forEach((c,j)=>c.classList.toggle('on',j===i));
+    if(voice&&playing&&window.speechSynthesis){ speechSynthesis.cancel();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(t+'. '+b)); } };
+  $('demoChapters').innerHTML=DEMO_SCENES.map((sc,j)=>
+    `<button class="chip" type="button" data-demo="${j}">${esc(sc[0])}</button>`).join('');
+  document.querySelectorAll('[data-demo]').forEach(c=>c.onclick=()=>{ i=+c.dataset.demo; render(); });
+  const stop=()=>{ playing=false; clearInterval(timer); $('demoPlay').textContent='▶ Play demo';
+    if(window.speechSynthesis)speechSynthesis.cancel(); };
+  $('demoPlay').onclick=()=>{ if(playing){ stop(); return; }
+    playing=true; $('demoPlay').textContent='⏸ Pause'; render();
+    timer=setInterval(()=>{ if(i>=DEMO_SCENES.length-1){ stop(); i=0; render(); return; } i++; render(); },8000); };
+  $('demoVoice').onclick=()=>{ voice=!voice;
+    $('demoVoice').textContent=voice?'🔊 Voice on':'🔇 Voice off';
+    $('demoVoice').setAttribute('aria-pressed',String(voice)); if(voice&&playing)render(); };
+  render();
+})();

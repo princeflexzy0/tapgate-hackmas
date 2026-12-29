@@ -43,9 +43,9 @@ test('providers hidden from public pages and guest workspace', () => {
   const landing = fs.readFileSync(path.join(__dirname, '..', 'public', 'landing.html'), 'utf8');
   assert.doesNotMatch(landing, /id="providers"|Deepgram|Pinecone|OpenAI, Gemini/);
   const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.match(index, /id="providersPanel" hidden/);
+  assert.doesNotMatch(index, /providersPanel|Connected services/);
   const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-  assert.match(app, /prov\.hidden=guest/);
+  assert.doesNotMatch(app, /PAYSTACK_SECRET_KEY|WHATSAPP_ACCESS_TOKEN|ACCT_xxxx/);
   const pricing = fs.readFileSync(path.join(__dirname, '..', 'public', 'pricing.html'), 'utf8');
   assert.match(pricing, /Free 10% · Personal 5% · Pro 4% · Team 3%/);
 });
